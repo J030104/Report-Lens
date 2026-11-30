@@ -73,3 +73,15 @@ archives. Frozen checks cover the digest CLI outputs, authenticated GUI digest
 API/PDF and continued AI updates. Consult the release's Actions run for its
 actual platform results; the local checks above do not substitute for that run.
 The historical v0.2.0 verification applies only to the prior release.
+
+## Completed v0.3.0 release gate
+
+[Release run 46401541297](https://github.com/J030104/Report-Lens/actions/runs/46401541297)
+completed successfully for tag commit `e8b09b5a1eaa49193e5c12129c72a74bb962239a`.
+All eight OS/Python combinations, Linux native LaTeX and three native portable
+build/smoke jobs passed. The frozen checks include the new digest CLI, offline
+outputs, GUI authorization and current/previous sessions across AI updates.
+[Release v0.3.0](https://github.com/J030104/Report-Lens/releases/tag/v0.3.0)
+was published on 30 November 2026 at 18:44:43 SGT. The v0.2.0 tag/assets remain
+unchanged. Interactive OS security dialogs and Windows/Intel Chinese layout
+checks are outside this verification scope.

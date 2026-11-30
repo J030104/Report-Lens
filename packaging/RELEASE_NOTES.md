@@ -1,5 +1,10 @@
 # ReportLens v0.3.0
 
+Code review makes inline edits easy to inspect. A typical report build produces a
+new PDF without a readable change record. ReportLens brings those edits back into
+a reviewable report, so you can see what the AI changed instead of only receiving
+a new document.
+
 **Changes only** lets you read a report's actual edits before scrolling through
 complete source pages. Your AI assistant prepares comparisons while you review
 text changes and whole before/after visuals in a local browser. Full inline PDFs
@@ -82,11 +87,16 @@ for the tested configuration, observations and remaining gaps.
 
 ## Validation and publication
 
+The v0.3.0 release run completed successfully: all eight OS/Python source-test
+combinations, Linux native LaTeX, and all three extracted-binary smoke checks
+passed before publication. Local pre-release validation also passed 117 tests
+with native LaTeX enabled.
+
 The release pipeline requires a matching version tag, source regression tests on
 Windows/Linux and both Mac architectures, Linux native-LaTeX integration, and
 extracted portable-binary smoke checks on macOS 15 arm64/x64 and Windows Server
 2022 x64 before publishing the assets. Check the
-[Actions run for this release](https://github.com/J030104/Report-Lens/actions/workflows/release.yml)
+[Actions run for this release](https://github.com/J030104/Report-Lens/actions/runs/46401541297)
 for the completed result; the workflow definition itself is not a test result.
 CI does not exercise interactive Gatekeeper/SmartScreen dialogs or guarantee every
 report or OS version. Focused local checks and their limits are recorded in
