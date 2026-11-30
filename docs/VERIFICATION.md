@@ -2,7 +2,7 @@
 
 ## AI workflow and portable release candidate — 2026-11-30
 
-The release candidate passes all 75 source tests on macOS arm64/Python 3.13.14,
+The release candidate passes all 76 source tests on macOS arm64/Python 3.13.14,
 including native LaTeX integration (no skips). The historical deferred-landscape
 figure failure was reproduced and repaired with synthetic regression coverage.
 Full-body search, numeric zoom, cache recovery, AI JSON results, same-viewer

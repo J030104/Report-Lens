@@ -35,7 +35,7 @@ console.log(JSON.stringify(vm.runInContext(`
             [shutil.which("node"), "-e", script],
             input=json.dumps({"source": str(Path(__file__).parents[1] / "reportlens/web/app.js"),
                               "manifest": manifest, "queries": queries}),
-            text=True, capture_output=True, check=True,
+            text=True, encoding="utf-8", capture_output=True, check=True,
         )
         return json.loads(result.stdout)
 
@@ -99,7 +99,7 @@ vm.runInContext(`(async()=>{
 """
         result = subprocess.run([shutil.which("node"), "-e", script,
                                  str(Path(__file__).parents[1] / "reportlens/web/app.js")],
-                                text=True, capture_output=True, check=True)
+                                text=True, encoding="utf-8", capture_output=True, check=True)
         links = json.loads(result.stdout)
         self.assertEqual([link['text'] for link in links],
                          ['Read inline diff ↗', 'Read comparison PDF ↗', 'Read inline diff ↗'])

@@ -54,3 +54,32 @@ runtime requirement. `node --check reportlens/web/app.js` and scoped
 These checks do not constitute a Windows desktop GUI run, a Safari/Firefox run,
 or a guarantee for every PDF/LaTeX layout. Platform packaging and CI results must
 be read separately from this browser evidence.
+
+## Whole-report reader follow-up — 2026-11-30
+
+The GUI now has a prominent **Read inline diff** entry for native LaTeX and
+merged reading-copy layouts. It opens the existing prepared `diff.pdf` in a
+new browser tab through authenticated `GET /view/diff`, with
+`Content-Disposition: inline`. The existing Export action remains a download;
+Before, After, and side-by-side Diff remain available.
+
+Actual Chromium checks opened both the native garden report and the merged
+PDF-only example in the browser PDF viewer. The report body visibly combines
+red struck-through old words and green underlined new words within the same
+sentence. For `--pdf-layout pages`, the entry reads **Read comparison PDF** and
+opens the original-page comparison instead. The entry remains visible at a
+390-pixel window width without document-level horizontal overflow.
+
+After `present` refreshed the main viewer, its reader link pointed to the new
+generation. An already-open PDF tab retained its original generation; it does
+not automatically refresh. Open the current link again to read the latest PDF.
+The server returns exactly the prepared PDF bytes and does not rebuild a report
+when the link is opened. Browser PDF-display settings can affect whether a PDF
+opens internally or downloads.
+
+Seven focused GUI/server tests passed with
+`python -m unittest discover -s tests -p 'test_gui*.py' -v`: the two earlier
+search tests, a layout/generation link test, and four inline-server tests covering
+response disposition/bytes, stable sessions, token/Host/Origin enforcement, and
+rejection of unsupported reader paths. The download endpoint retains attachment
+disposition. All browser examples and screenshots contain synthetic content.
