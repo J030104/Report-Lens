@@ -84,6 +84,8 @@ def validate_manifest(data, names):
             for index, page in enumerate(pages, 1):
                 if page["number"] != index:
                     raise ValueError("Invalid page number.")
+                if "text" in page and not isinstance(page["text"], str):
+                    raise ValueError("Invalid page search text.")
                 if any(type(page[k]) not in (int, float) or not 0 < page[k] < 100_000 for k in ("width", "height")):
                     raise ValueError("Invalid page dimensions.")
                 for key, suffix in (("image", ""), ("diff_image", "-diff")):

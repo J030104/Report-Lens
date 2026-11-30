@@ -17,13 +17,19 @@ def main():
     gui.add_argument("--no-browser", action="store_true")
     gui.add_argument("--no-watch", action="store_true")
     gui.add_argument("--output", default=".reportlens")
+    gui.add_argument("--session-file", help="Write a private local session file for AI-driven present commands")
     compare = sub.add_parser("compare", help="Generate .reportlens and PDF outputs")
+    compare.add_argument("--json", action="store_true", help="Print one JSON result with absolute output paths")
     compare.add_argument("--config")
     compare.add_argument("--before", help="Old Git revision")
     compare.add_argument("--after", help="New Git revision")
     compare.add_argument("--before-pdf")
     compare.add_argument("--after-pdf")
     compare.add_argument("--output", default=".reportlens")
+    present = sub.add_parser("present", help="Refresh an existing viewer with a comparison package")
+    present.add_argument("package")
+    present.add_argument("--session", required=True, help="Session file written by gui --session-file")
+    present.add_argument("--timeout", type=float, default=120, help="Seconds to wait for the viewer (default 120)")
     export = sub.add_parser("export", help="Export a PDF from an existing .reportlens package")
     export.add_argument("package")
     export.add_argument("--output", required=True, help="Destination PDF filename")
@@ -32,6 +38,10 @@ def main():
                              help="Default: native LaTeX for .tex repositories, merged for PDFs; pages retains the original-page alternative")
     args = parser.parse_args()
     try:
+        if args.action == "present":
+            from .present import present_package
+            print(json.dumps(present_package(args.package, args.session, args.timeout)))
+            return
         if args.action == "export":
             from tempfile import TemporaryDirectory
             from .package import load_package
@@ -46,7 +56,7 @@ def main():
         config = Config.load(args.config) if args.config else None
         output = config.output_directory if config else args.output
         service = Service(output, config, pdf_layout=args.pdf_layout)
-        service.update = lambda message: print(message, flush=True)
+        service.update = lambda message: print(message, file=sys.stderr if getattr(args, "json", False) else sys.stdout, flush=True)
         if args.action == "compare":
             if args.before_pdf or args.after_pdf:
                 if not args.before_pdf or not args.after_pdf or args.before or args.after or config:
@@ -58,8 +68,15 @@ def main():
                 service.compare_git(args.before, args.after)
             else:
                 parser.error("Provide --config, or both --before-pdf and --after-pdf.")
-            print(json.dumps(service.manifest["summary"], indent=2))
-            print(f"Outputs: {service.root}")
+            if args.json:
+                latest = json.loads((service.root / "latest.json").read_text(encoding="utf-8"))
+                print(json.dumps({"summary": service.manifest["summary"],
+                                  "package": str(service.root / latest["package"]),
+                                  "pdf": str(service.root / latest["pdf"]),
+                                  "manifest": str(service.current / "manifest.json")}))
+            else:
+                print(json.dumps(service.manifest["summary"], indent=2))
+                print(f"Outputs: {service.root}")
         else:
             from .server import serve
             service.update = lambda message: service.state.update(message=message)
@@ -71,7 +88,7 @@ def main():
             if config:
                 versions = service.repo.versions()
                 service.monitor_seen = versions[0]["commit"] if versions else None
-            serve(service, args.port, not args.no_browser)
+            serve(service, args.port, not args.no_browser, args.session_file)
     except (ValueError, RuntimeError, OSError) as error:
         print(f"ReportLens: {error}", file=sys.stderr)
         raise SystemExit(1)

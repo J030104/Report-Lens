@@ -72,6 +72,27 @@ class ComparisonTests(TestCase):
         export_pdf(self.root/'result',m,self.root/'diff.pdf',layout='pages')
         import pdfplumber
         with pdfplumber.open(self.root/'diff.pdf') as document:self.assertEqual(len(document.pages),5)
+    def test_full_page_search_text_keeps_content_beyond_title(self):
+        lines=['Heading filler ' * 8, 'Search needle beyond the page title.']
+        manifest=self.compare([lines],[lines])
+        page=manifest['pages']['after'][0]
+        self.assertNotIn('Search needle',page['title'])
+        self.assertIn('Search needle',page['text'])
+    def test_legacy_package_backfills_search_text_in_local_copy_only(self):
+        lines=['Heading filler ' * 8, 'Search needle beyond the page title.']
+        manifest=self.compare([lines],[lines])
+        for side in ('before','after'):
+            for page in manifest['pages'][side]:page.pop('text',None)
+        (self.root/'result/manifest.json').write_text(json.dumps(manifest))
+        package=self.root/'legacy.reportlens'
+        save_package(self.root/'result',package)
+        original=package.read_bytes()
+        service=Service(self.root/'viewer')
+        service.open_package(package)
+        self.assertIn('Search needle',service.manifest['pages']['after'][0]['text'])
+        self.assertEqual(package.read_bytes(),original)
+        reopened=json.loads((service.current/'manifest.json').read_text())
+        self.assertIn('Search needle',reopened['pages']['after'][0]['text'])
     def test_package_round_trip(self):
         m=self.compare([['Original text']],[['Replacement text']])
         save_package(self.root/'result',self.root/'test.reportlens')
@@ -144,6 +165,26 @@ class GitTests(TestCase):
         with self.assertRaises(ValueError):Config(str(self.repo_path),source='../report.tex').validate()
     def test_revision_option_injection_rejected(self):
         with self.assertRaises(RuntimeError):self.repository.resolve('--output=bad')
+    def test_cached_comparison_restores_missing_pdf_output(self):
+        service=Service(self.root/'comparisons',self.repository.config)
+        service.compare_git(self.first,self.second)
+        result=json.loads((service.root/'latest.json').read_text())
+        output=service.root/result['pdf']
+        original=output.read_bytes()
+        output.unlink()
+        service.compare_git(self.first,self.second)
+        self.assertEqual(output.read_bytes(),original)
+    def test_comparison_cache_respects_build_configuration(self):
+        service=Service(self.root/'comparisons',self.repository.config)
+        service.compare_git(self.first,self.second)
+        first=json.loads((service.root/'latest.json').read_text())['package']
+        self.repository.config.build_command=['different-compiler','{source}']
+        changed=Service(service.root,self.repository.config)
+        # Tracked PDFs remain identical; cache identities must still follow the
+        # explicit build configuration, including source-aware export settings.
+        changed.compare_git(self.first,self.second)
+        second=json.loads((service.root/'latest.json').read_text())['package']
+        self.assertNotEqual(first,second)
     def test_monitor_catches_two_new_commits(self):
         service=Service(self.root/'monitor',self.repository.config)
         service.monitor=True;service.monitor_seen=self.first

@@ -16,7 +16,7 @@ import tempfile
 from .repository import run
 from .outline import add_outline, front_matter, braced
 
-ENGINE_VERSION = 5
+ENGINE_VERSION = 6
 VISUALS = {"figure", "figure*", "table", "table*", "longtable", "tikzpicture",
            "tabular", "tabular*", "tabularx"}
 TOKEN = r"REPORTLENSOBJECT[a-f0-9]{40}"
@@ -197,6 +197,17 @@ def visual_source(token, kind, objects):
 
 
 def restore_visuals(text, objects):
+    # Unknown command wrappers may be commented out by latexdiff. Expanding a
+    # multiline object there comments only its first line, corrupting the float.
+    # Known deferred-page wrappers are registered as text commands below.
+    if re.search(r"%DIFDELCMD[^\n]*" + TOKEN, text):
+        raise ValueError("latexdiff could not preserve a visual inside a source command. "
+                         "Use an ordinary figure/table or --pdf-layout pages.")
+    # A fully removed landscape page still needs its original orientation.
+    # latexdiff comments environment delimiters even when its protected visual
+    # token receives ordinary deletion markup. Restore only these known layout
+    # delimiters; arbitrary commented source commands remain disabled.
+    text = re.sub(r"%DIFDELCMD < (\\(?:begin|end)\{landscape\})", r"\1", text)
     pattern = re.compile(r"\\DIF(add|del)(?:FL)?\{\s*(" + TOKEN + r")\s*\}")
     text = pattern.sub(lambda m: visual_source(m.group(2), m.group(1), objects), text)
     # Equal objects occur as ordinary text. Remaining tokens nested in markup
@@ -274,7 +285,8 @@ def build_latex_diff(repo, before, after, progress=lambda _: None):
         progress("Marking LaTeX prose and preserving complete figures/tables")
         try:
             marked = run([*command, "--encoding=utf8", "--graphics-markup=none", "--math-markup=whole",
-                          "--type=UNDERLINE", "--disable-citation-markup", str(root/"before.tex"), str(root/"after.tex")],
+                          "--type=UNDERLINE", "--disable-citation-markup", "--append-textcmd=afterpage",
+                          str(root/"before.tex"), str(root/"after.tex")],
                          cwd=new_source.parent, timeout=300).decode("utf-8")
             marked, entries = add_outline(marked, objects, syntax_mask, TOKEN)
             marked = restore_visuals(marked, objects)

@@ -47,3 +47,6 @@ footer { font-size: 12px; }
   body { height: auto; display: block; overflow: auto; }
   main { display: block; }
 }
+
+/* Numeric zoom must not inherit the reading-width cap of Fit width. */
+.canvas.single.zoomed .page-column { max-width: none; }

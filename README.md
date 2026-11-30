@@ -1,36 +1,50 @@
 # ReportLens
 
-**See what changed in your report, without searching through every page.**
+![ReportLens — your AI writes, you see what changed](docs/reportlens-hero.png)
 
-ReportLens compares two committed report versions or two PDF files. Review them
-in a local, read-only GUI, then share a portable comparison package or a diff PDF.
-It is an independent tool: it does not depend on a particular report, embedded
-project, or simulator.
+**Keep every report revision in view while you work with AI.**
 
-![ReportLens showing a complete Before/After table comparison](docs/preview.jpg)
+Your coding assistant creates comparisons; you review **Before · After · Diff**
+in a local browser. Select **Read inline diff** to read the prepared PDF with
+red deletions and green additions together in one report. Before/After/Diff
+keeps the original pages available. See complete diagrams and tables, then
+share a comparison package or a PDF. ReportLens provides the tools for your AI
+assistant to call; it does not include or contact an AI model.
 
-## What you can do
+| Use | What you get | Extra requirements beyond ReportLens + a browser |
+| --- | --- | --- |
+| **AI edit → compare → review** | Compare built PDFs after meaningful edits and refresh the same viewer with `present`. JSON results give the AI output paths and change counts. | Two PDF files; your existing report build tool, if needed |
+| **PDF ↔ PDF** | Compare any two PDFs, including uncommitted drafts and visually scanned pages. | None; no OCR is performed |
+| **Git PDF revisions** | Compare two commits, branches or tags, or the latest two report-changing commits. | Git; PDFs committed in the report repository |
+| **Git LaTeX revisions** | Build committed snapshots and produce a native diff using the report's class, fonts and page geometry. | Git, TeX, latexdiff and Perl; the report's TeX packages |
+| **Watch local commits** | Generate comparisons and refresh the viewer as report commits appear; skip commits outside configured paths. | A configured Git repository; keep the GUI process running |
+| **Review the changes** | Read inline diff PDF, plus Before/After/Diff; green additions and red removals; full original pages and whole diagrams/tables. | None when opening a prepared `.reportlens` file |
+| **Find your place** | Changed/all/text/figures-and-tables/visual filters, text search, zoom, arrow-key navigation and revision selectors. | Git configuration only for revision selectors |
+| **Choose a diff PDF** | `latex`: native source diff; `merged`: selectable reflowed reading copy; `pages`: original Before/After page images. `auto` picks LaTeX for `.tex` repositories, merged otherwise. | Native LaTeX creation needs its source/build tools; embedded native PDFs need none to view or export |
+| **Share a review** | Self-contained `.reportlens` with both complete reports and the diff; PDF export for any PDF reader. | Recipients use ReportLens for the interactive package, any PDF reader for the PDF |
+| **Keep sources intact** | Read-only Git snapshots, cached builds, and local-only processing. No checkout, stage, commit, push or report edits. | Build only source repositories and commands you trust |
 
-- Switch between **Before**, **After**, and **Diff**.
-- See added words in green with underlines, and removed words in red with strikethrough.
-- Review **whole diagrams and tables** in their complete original page context.
-  They are never reduced to changed cells or isolated fragments.
-- Select any two available commits, in either order. By default, compare the
-  latest report-changing commit with the preceding report-changing commit.
-- Filter changed pages, text changes, figures/tables, or visual/layout changes;
-  search page text and edits; zoom; use the arrow keys to navigate.
-- Generate both outputs automatically when new report commits appear while the
-  configured GUI is running. Notes-only commits are skipped according to your path filters.
-- Open a `.reportlens` file without the source repository or a LaTeX installation.
-- Export a **native LaTeX diff PDF** for LaTeX repositories: the report's document
-  class, fonts, headings, margins and captions remain in use, with red
-  strikethrough removals and green underlined additions in the same text.
+## Get ReportLens
 
-## Quick start
+Download and extract the archive for your computer from [v0.2.0 Releases](https://github.com/J030104/Report-Lens/releases/tag/v0.2.0):
 
-Requirements: **Python 3.11+** and a modern browser. Building native comparisons
-from LaTeX commits also requires Git, a LaTeX distribution, **latexdiff and Perl**.
-Opening a prepared `.reportlens` package requires none of those build tools.
+- [macOS — Apple silicon](https://github.com/J030104/Report-Lens/releases/download/v0.2.0/ReportLens-0.2.0-macos-arm64.tar.gz)
+- [macOS — Intel](https://github.com/J030104/Report-Lens/releases/download/v0.2.0/ReportLens-0.2.0-macos-x64.tar.gz)
+- [Windows — x64](https://github.com/J030104/Report-Lens/releases/download/v0.2.0/ReportLens-0.2.0-windows-x64.zip)
+
+Keep the extracted folder together. Open `Start-ReportLens.command` on macOS or
+`Start-ReportLens.cmd` on Windows to try the invented garden-report demo.
+The archives include Python and PDF libraries: **no Python, Git or TeX installation
+is needed to open packages, compare PDFs, or export prepared comparisons.**
+A browser is still required. The builds are unsigned and the Mac builds are not
+notarized; your OS may require explicit approval. See the included
+`GETTING_STARTED.txt` and release notes for platform verification and launch details.
+
+For AI/terminal use, run `./reportlens` on macOS or `.\reportlens.exe` on Windows
+from that folder. Examples below use `reportlens` as shorthand for that executable
+or the installed Python command.
+
+For a Python installation on macOS, Windows or Linux, use **Python 3.11+**:
 
 ```sh
 git clone https://github.com/J030104/Report-Lens.git
@@ -38,226 +52,123 @@ cd Report-Lens
 python -m venv .venv
 ```
 
-Activate the environment on Windows:
+Activate with `source .venv/bin/activate` (macOS/Linux) or
+`.venv\Scripts\Activate.ps1` (PowerShell), then:
 
-```powershell
-.venv\Scripts\Activate.ps1
+```sh
 python -m pip install -e .
 reportlens gui examples/public-demo/latex-review.reportlens
 ```
 
-Or on macOS / Linux:
+## Give this workflow to your AI assistant
 
-```sh
-source .venv/bin/activate
-python -m pip install -e .
-reportlens gui examples/public-demo/latex-review.reportlens
+Use the [AI workflow guide](docs/AI_WORKFLOW.md) for configuration, error handling,
+layout selection and limitations. The shortest writing loop is:
+
+1. Preserve a baseline PDF before editing. Build the revised PDF with the report's
+   existing build command after each meaningful group of changes.
+2. Start the viewer once in a managed background process or a separate terminal:
+
+   ```sh
+   reportlens gui --session-file local.reportlens-session.json --output .reportlens/viewer
+   ```
+
+3. Compare the baseline and revised PDFs, then present the returned `package` path
+   in that viewer:
+
+   ```sh
+   reportlens compare --before-pdf snapshots/before.pdf --after-pdf build/report.pdf --output review --json
+   reportlens present review/pdf-comparison.reportlens --session local.reportlens-session.json
+   ```
+
+The comparison browser updates in place; select **Read inline diff** for the
+current prepared PDF in a separate tab. An already-open PDF tab stays on that
+version, so select the link again after an update. With the `pages` layout, the
+link reads **Read comparison PDF** because that layout uses consecutive pages.
+`compare --json` returns `summary`, `package`, `pdf`
+and `manifest`; `present` waits until the viewer loads the package and returns
+JSON. Keep the GUI process running. Keep the session file private: it contains the
+local viewer's access URL. Do not share it with the report.
+
+Keep the same baseline to review the whole writing session, or preserve the
+accepted revision as the next baseline. **Git mode compares committed content;
+uncommitted work belongs in the explicit PDF workflow above.**
+
+### Connect a Git report
+
+Create `local.reportlens.json` with the report checkout and its main source:
+
+```json
+{
+  "repository": "/path/to/my-report",
+  "source": "report.tex",
+  "tracked_paths": ["*.tex", "*.bib", "*.sty", "*.cls", "*.png", "*.jpg", "*.jpeg", "*.pdf", "*.svg", "*.eps"],
+  "output_directory": ".reportlens"
+}
 ```
 
-The custom GUI opens in your browser and runs entirely on your computer. Keep
-the terminal process running; press Ctrl+C to stop it. There is no hosted service,
-account, telemetry, or report upload. This first release is a Python application,
-not a packaged desktop installer.
-
-On Windows, after installation you can double-click `Start-ReportLens.cmd`.
-It opens your `local.reportlens.json` configuration if present, otherwise the
-public demo. Drop a `.reportlens` file onto that launcher to open it directly.
-
-The [public examples](examples/public-demo) contain only an invented garden study.
-`latex-review` demonstrates native LaTeX prose edits, a complete changed workflow
-diagram and table. Its two `.tex` sources are included. `garden-review` demonstrates
-the reflowed reading-copy layout for PDF-only inputs.
-
-For source comparisons, install `latexdiff`, `ulem`, `xcolor`, and `float` through
-your TeX distribution. TeX Live normally supplies Perl on Unix; Windows also needs
-Perl. ReportLens can use Git for Windows' bundled Perl with MiKTeX's standalone
-`latexdiff-so` script. Alternatively set `latexdiff_command` in the local config
-to an argument array such as `["perl", "/path/to/latexdiff-so"]`. No download or
-installation happens automatically inside ReportLens.
-
-## Connect a report repository
-
-Copy `examples/reportlens.example.json` to `local.reportlens.json` in the project
-root. Set `repository` to your report's Git checkout and `source` to the main
-LaTeX file. Relative repository/output paths resolve from the configuration file;
-source/output PDF paths resolve inside the committed snapshot.
+For a committed PDF, use `"source": "report.pdf"` and
+`"tracked_paths": ["report.pdf"]`. The output directory is relative to the config
+file. Include all report dependencies in the path filters.
 
 ```sh
+# Keep the viewer open; watch report commits on the local HEAD by default.
 reportlens gui --config local.reportlens.json
+
+# Generate the latest pair once, or choose explicit revisions.
+reportlens compare --config local.reportlens.json --json
+reportlens compare --config local.reportlens.json --before v1 --after v2 --json
 ```
 
-The initial comparison uses the latest two report-changing commits on the
-configured ref's **first-parent history**. The selectors also expose recent
-non-report commits. To compare any resolvable commit, branch, or tag directly:
+Monitoring polls every 15 seconds by default and works only while the process
+runs. It does not watch unsaved/uncommitted edits, fetch GitHub, or install a
+background service. `--no-watch` disables monitoring. See the
+[full configuration and build instructions](docs/AI_WORKFLOW.md#configure-a-git-report).
+
+### Share or export
 
 ```sh
-reportlens compare --config local.reportlens.json --before v1 --after v2
-```
-
-For tracked PDF reports, set `source` to the PDF path and `tracked_paths` to its
-path. No compiler is run. For LaTeX, `build_command` is a JSON array of arguments,
-not a shell command; `{source}` becomes the source filename and the working
-directory is its parent. The default runs pdfLaTeX three times with shell escape
-disabled. You may instead configure a trusted local `latexmk`, XeLaTeX, or other
-build command. Set `output_pdf` if the build writes somewhere other than beside
-the source. Use an absolute compiler path if it is not on PATH.
-
-Include all report dependencies (images, included chapters, bibliography, local
-styles) in `tracked_paths`. A change outside those patterns does not trigger an
-automatic comparison. Default patterns include common report assets; narrow
-them if your repository also contains unrelated documents.
-
-Git snapshots build in temporary directories. ReportLens never checks out a
-revision in your working tree, stages files, commits, pushes, or edits your
-report. Uncommitted changes are intentionally excluded. PDFs are cached by
-commit and build configuration. After changing compiler versions, installed fonts,
-or TeX packages, use a fresh output directory to rebuild all outputs and caches.
-
-## Automatic output
-
-Monitoring is on by default with `gui --config ...`; turn it off using **Watch new
-commits**, or launch with `--no-watch`. It polls the local ref every 15 seconds by
-default. If several commits appear between polls, each gets a comparison against
-the previous report-changing commit. It does not fetch GitHub, run while the app
-is closed, or install a background service / Git hook. After a restart, the latest
-pair is generated; offline history is available through the selectors or CLI.
-
-```sh
-# Generate the default outputs once, without starting the GUI.
-reportlens compare --config local.reportlens.json
-
-# Compare two existing PDFs, without Git or a compiler.
-reportlens compare --before-pdf old.pdf --after-pdf new.pdf --output review
-
-# Open the resulting portable package.
 reportlens gui review/pdf-comparison.reportlens
-
-# Keep the original alternating Before/After page layout instead.
-reportlens compare --config local.reportlens.json --pdf-layout pages
-
-# Explicitly request native LaTeX, or the earlier reflowed reading copy.
-reportlens compare --config local.reportlens.json --pdf-layout latex
-reportlens compare --config local.reportlens.json --pdf-layout merged
-
-# Export either layout from an existing package, without rebuilding the report.
-reportlens export review/pdf-comparison.reportlens --output merged.pdf
-reportlens export review/pdf-comparison.reportlens --output pages.pdf --pdf-layout pages
+reportlens export review/pdf-comparison.reportlens --output review.pdf
+reportlens export review/pdf-comparison.reportlens --output original-pages.pdf --pdf-layout pages
 ```
 
-## Two output formats
+Send the `.reportlens` for interactive review or the `.pdf` for ordinary reading.
+Opening a package needs neither its original source repository nor TeX. A native
+LaTeX PDF already embedded in a package is preserved by default export.
+**A package shares both complete reports, including unchanged pages.**
 
-| Output | Purpose |
-| --- | --- |
-| `.reportlens` | Self-contained ZIP-based package with both original PDFs, rendered pages, highlights, text edits, commit metadata, and the diff PDF. Open it in ReportLens on another computer. |
-| `.pdf` | A continuous inline diff. By default, `.tex` repositories produce a native LaTeX report; PDF-only comparisons produce a reflowed reading copy. Changed figures/tables retain complete old and new versions. |
+## What to expect
 
-The GUI places complete pages side by side in Diff view; individual Before/After
-views give more room. The default `auto` layout uses LaTeX for a configured `.tex`
-source: it compiles a temporary diff using the report's own class, typography,
-packages and page geometry. Prose is selectable; TikZ drawings and tables stay
-typeset by LaTeX. Extra review text and old/new visuals may change pagination.
-A comparison key and clickable **Changed places** outline come first, followed
-by the source cover and report. The outline names affected sections and complete
-before/after figures and tables, with their compiled section/figure/table numbers
-and printed report page numbers; selecting an entry jumps to its location.
-Unnumbered headings and captionless visuals are explicitly marked unnumbered. Names
-come from source headings and captions, so macro-generated names may be simplified.
+Comparison is heuristic. Check original pages when a document has large rewrites,
+columns, formulas, unusual reading order or complex figures. Scans compare visually
+without OCR. `merged` changes source typography; use the viewer or `pages` for
+original layout. Native LaTeX keeps the report's styling but review annotations can
+change pagination, and some macros/packages need adaptation. Build failures report
+an error rather than silently switching layouts.
 
-For PDF-only inputs, `auto` uses the `merged` reading copy: extracted prose is
-reflowed into selectable 12-point type and visual regions remain images. This
-alternative changes the source fonts and layout. It remains available explicitly
-for any input with `--pdf-layout merged`.
+Processing stays on your computer; the viewer listens only on `127.0.0.1` with a
+per-launch access token. It is not an internet-hosted service. Source build commands
+run with your user permissions and are not OS-sandboxed. See
+[limits, privacy and dependencies](docs/AI_WORKFLOW.md#limits-and-trust),
+[package format](docs/FORMAT.md), and [verification evidence](docs/VERIFICATION.md).
 
-The GUI's **Export LaTeX PDF** / **Export PDF** link downloads the prepared layout.
-Native LaTeX PDFs remain embedded when opening or exporting a package, so sharing
-them does not require the source repository or a compiler. Existing packages can
-be re-exported with `--pdf-layout pages` or `merged` without changing the input.
-
-Use `--pdf-layout pages` with `compare`, `gui`, or `export` for the original
-layout: a summary followed by complete Before/After images of changed page pairs
-on consecutive sheets. Text within those images is not selectable. Both
-original PDFs remain inside every comparison package. The package
-format and its limits are documented in [docs/FORMAT.md](docs/FORMAT.md).
-
-**Sharing a package shares both complete reports**, including unchanged pages.
-Publish only material you have permission to share. Local output and personal
-configuration files are ignored by Git; only synthetic examples belong in this
-repository.
-
-## How comparison works — and its limits
-
-For native LaTeX export, [latexdiff](https://ctan.org/pkg/latexdiff) marks prose
-and math. ReportLens protects complete figure/table environments, detects changed
-bytes in literal image files even when filenames stay the same, and restores
-whole old/new versions. Deleted captions do not advance the current figure/table
-counters or add entries to their lists. The revised preamble supplies styling;
-style-only changes should also be checked in the original-page viewer.
-
-Source comparison supports UTF-8 and ordinary, literal braced `input`/`include`
-paths inside the committed snapshot. Dynamic paths, `includeonly`, `subfile` and
-`import` need adaptation or the `pages` alternative. Put external images inside
-figure environments. Custom LaTeX macros/packages can still challenge latexdiff;
-build errors retain a local log and do **not** silently switch to a different look.
-No general PDF-to-LaTeX reconstruction is attempted.
-
-Text is extracted and matched across the whole document before pages are paired.
-This reduces false replacements when a paragraph moves onto another page. Page
-alignment is heuristic: a large rewrite, reordered chapters, columns, or a
-one-to-many page split may produce imperfect pairing. Original pages remain
-available so a reviewer can check the result.
-
-Changed rendered pixels are classified as visual/layout changes when extracted
-text has not changed. This includes figures, tables, spacing, font changes,
-running headers, page numbers, and ordinary reflow. ReportLens does not claim
-that every visual change is a substantive edit. Figure/table filters use caption
-and PDF geometry hints; they are not perfect semantic detectors. The merged
-export groups nearby drawing geometry into full-width visual regions, including
-captions. Changes retain both complete regions rather than individual changed
-cells. Unlocated captions and scanned pages fall back to complete page images;
-text with unsupported font glyphs retains its original line image. Regions can
-include surrounding material, and a shifted or resized region can be marked as
-changed. There is no semantic figure recognition or multi-page table stitching.
-Complex columns, formulas and PDF reading order may need inspection against the
-originals. The merged reading copy does not mark every font or spacing change;
-use the GUI or `--pdf-layout pages` for those visual details.
-
-Image-only/scanned PDFs can be compared visually; no OCR is performed. A zero
-word count does not mean a scanned report is unchanged. Identical raster output
-and extracted text are considered unchanged even if invisible PDF metadata differs.
-Limits: 500 pages per PDF, 300,000 extracted words total, 30 megapixels per rendered
-page, 512 MB package upload, and 2 GB expanded package/snapshot size.
-
-## Trust and privacy
-
-The viewer binds only to `127.0.0.1`, requires a per-launch capability token, checks
-Host/Origin, and loads no third-party scripts. Packages are validated against an
-allowlist, size bounds, and SHA-256 checksums before extraction; checksums detect
-damage, not the author's identity. Packages contain no executable build commands.
-
-Only build source repositories and configure build commands you trust. The
-temporary build directory and disabled TeX shell escape reduce accidental effects;
-they are **not an operating-system sandbox**. A custom build command executes with
-your user permissions. The viewer is not designed for internet hosting.
-
-## Development and contributions
+## Development
 
 ```sh
 python -m unittest discover -s tests -v
 python examples/make_demo.py
-# Requires LaTeX, latexdiff and Perl:
+# With TeX, latexdiff and Perl installed:
 python examples/make_latex_demo.py
 ```
 
-Tests exercise inserted/deleted pages, reflow, visual-only changes, complete visual
-context, package integrity/traversal, read-only Git snapshots, default selection,
-monitor catch-up, and local HTTP access boundaries. GitHub Actions runs these
-checks on Windows and Linux, plus a native LaTeX integration job. To run the latter
-locally, set `REPORTLENS_TEST_LATEX=1` before running the tests.
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Set `REPORTLENS_TEST_LATEX=1` to include the native LaTeX integration test.
+Platform results and release checks belong in the
+[verification record](docs/VERIFICATION.md); CI configuration alone is not proof
+that a platform passed. Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Built with [pdfplumber](https://github.com/jsvine/pdfplumber),
 [pypdfium2](https://github.com/pypdfium2-team/pypdfium2),
 [Pillow](https://python-pillow.github.io/), and
 [ReportLab](https://www.reportlab.com/opensource/).
-
-ReportLens source is [MIT licensed](LICENSE). Dependencies retain their own licenses.
+ReportLens is [MIT licensed](LICENSE); bundled dependencies retain their own licenses.

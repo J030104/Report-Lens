@@ -64,7 +64,11 @@ class Service:
         a = self.repo.build(before, self.update)
         b = self.repo.build(after, self.update)
         # Build identities separate changed compiler/config caches.
-        digest = hashlib.sha256(a.read_bytes()+b.read_bytes()).hexdigest()[:12]
+        config = self.repo.config
+        identity = json.dumps({"source": config.source, "command": config.build_command,
+                               "passes": config.build_passes, "output": config.output_pdf,
+                               "latexdiff": config.latexdiff_command}, sort_keys=True).encode()
+        digest = hashlib.sha256(a.read_bytes()+b.read_bytes()+identity).hexdigest()[:12]
         name = f"{before[:8]}--{after[:8]}-{digest}-{self.pdf_layout}-v{PDF_EXPORT_VERSION}"
         if self.pdf_layout == "latex":
             from .latex import ENGINE_VERSION
@@ -73,6 +77,9 @@ class Service:
         package = self.root / f"{name}.reportlens"
         if package.is_file():
             manifest = load_package(package, destination)
+            # The package is authoritative; restore a removed companion export
+            # so latest.json never points at an absent PDF after a cache hit.
+            shutil.copyfile(destination / "diff.pdf", self.root / f"{name}.pdf")
         else:
             prepared_pdf = None
             if self.pdf_layout == "latex":
@@ -113,6 +120,7 @@ class Service:
     def open_package(self, path):
         destination = self.root / "opened" / uuid.uuid4().hex
         manifest = load_package(path, destination)
+        self.ensure_page_text(destination, manifest)
         embedded_latex = manifest.get("pdf_export", {}).get("layout") == "latex" and (destination/"diff.pdf").is_file()
         package_layout = ("latex" if embedded_latex else "merged") if self.requested_layout == "auto" else self.requested_layout
         if embedded_latex and self.requested_layout in ("auto", "latex"):
@@ -120,6 +128,24 @@ class Service:
         elif manifest.get("pdf_export") != {"layout": package_layout, "version": PDF_EXPORT_VERSION}:
             self.write_pdf(destination, manifest, layout=package_layout)
         self.activate(destination, manifest)
+
+    def ensure_page_text(self, directory, manifest):
+        """Older packages omitted full text; reconstruct only in the local copy."""
+        import pdfplumber
+        changed = False
+        for side in ("before", "after"):
+            pages = manifest.get("pages", {}).get(side, [])
+            if all("text" in page for page in pages):
+                continue
+            with pdfplumber.open(Path(directory) / f"{side}.pdf") as document:
+                if len(document.pages) != len(pages):
+                    raise ValueError("Package PDF page count does not match its metadata.")
+                for metadata, page in zip(pages, document.pages):
+                    if "text" not in metadata:
+                        metadata["text"] = " ".join(word["text"] for word in page.extract_words(x_tolerance=2, y_tolerance=3))
+                        changed = True
+        if changed:
+            self.write_manifest(directory, manifest)
 
     def write_pdf(self, directory, manifest, layout=None):
         layout = layout or self.pdf_layout

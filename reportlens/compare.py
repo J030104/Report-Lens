@@ -48,7 +48,7 @@ def extract(path):
                     hints.append("table")
             pages.append({"number": number + 1, "width": page.width, "height": page.height,
                           "words": words, "hints": hints,
-                          "title": text[:100] or "Image / drawing page"})
+                          "title": text[:100] or "Image / drawing page", "text": text})
     if not pages:
         raise ValueError("The PDF has no pages.")
     # Repeated running headers/footers are not substantive text edits. Rendered

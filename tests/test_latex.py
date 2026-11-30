@@ -55,6 +55,11 @@ class SourceTests(unittest.TestCase):
         self.assertIn((b/'plot.png').resolve().as_posix(),restored)
         self.assertIn(r'\label{reportlens-old-',restored)
         self.assertIn(r'\setcounter{figure}{\value{ReportLensSavedFigure}}',restored)
+    def test_commented_visual_wrapper_is_rejected_before_partial_restoration(self):
+        objects={}
+        token=protect_visuals(r'\begin{figure}Whole figure\end{figure}',self.root,'before',objects).strip()
+        with self.assertRaisesRegex(ValueError,'visual inside a source command'):
+            restore_visuals('%DIFDELCMD < '+token,objects)
     def test_unchanged_visual_is_not_duplicated(self):
         source=r'\begin{table}Whole table\end{table}';objects={}
         a=protect_visuals(source,self.root,'before',objects)

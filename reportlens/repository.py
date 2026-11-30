@@ -4,20 +4,30 @@ from pathlib import Path, PurePosixPath
 import hashlib
 import io
 import json
-import os
 import shutil
-import subprocess
 import tempfile
 import zipfile
+
+from .process import run_external
 
 DEFAULT_PATHS = ["*.tex", "*.bib", "*.sty", "*.cls", "*.png", "*.jpg", "*.jpeg", "*.pdf", "*.svg", "*.eps"]
 
 
 def run(args, cwd=None, timeout=120, env=None):
-    result = subprocess.run(args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            timeout=timeout, shell=False, env=env, creationflags=0x08000000 if os.name == "nt" else 0)
+    try:
+        result = run_external(args, cwd=cwd, timeout=timeout, env=env)
+    except FileNotFoundError as error:
+        tool = Path(args[0]).name
+        dependency = "Git" if tool.lower() in ("git", "git.exe") else "the configured tool (TeX, latexdiff or Perl for LaTeX builds)"
+        raise RuntimeError(f"Required external tool '{tool}' was not found. Install {dependency} "
+                           "and ensure it is on PATH; configured build commands can use an absolute executable path. "
+                           "PDF comparison and opening .reportlens packages work without Git or TeX.") from error
     if result.returncode:
-        detail = (result.stderr or result.stdout).decode("utf-8", "replace")[-6000:]
+        # TeX often prints the fatal error to stdout and unrelated warnings to
+        # stderr; keep both instead of hiding stdout whenever stderr is nonempty.
+        detail = result.stdout.decode("utf-8", "replace")[-6000:]
+        if result.stderr:
+            detail += "\n" + result.stderr.decode("utf-8", "replace")[-2000:]
         raise RuntimeError(f"{Path(args[0]).name} failed ({result.returncode}):\n{detail}")
     return result.stdout
 

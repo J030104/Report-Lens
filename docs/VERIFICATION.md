@@ -1,5 +1,22 @@
 # Verification history
 
+## AI workflow and portable release candidate — 2026-11-30
+
+The release candidate passes all 75 source tests on macOS arm64/Python 3.13.14,
+including native LaTeX integration (no skips). The historical deferred-landscape
+figure failure was reproduced and repaired with synthetic regression coverage.
+Full-body search, numeric zoom, cache recovery, AI JSON results, same-viewer
+presentation and session lifecycle have current checks. The full-report inline
+PDF reader is verified in the browser and by four HTTP regression tests.
+
+- [Feature and native-export validation](VALIDATION.md)
+- [Actual browser interaction checks](GUI_VALIDATION.md)
+- [Portable build and extracted-binary checks](PACKAGING_VALIDATION.md)
+
+The tagged Release workflow gates publication on the source matrix, Linux native
+LaTeX checks and three platform build/smoke jobs. Remote release validation has
+not run yet; the local results above do not replace it.
+
 ## Numbered outline references - 2026-10-17
 
 - The linked native outline includes compiled section, figure and table numbers

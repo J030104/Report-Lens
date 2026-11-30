@@ -22,10 +22,17 @@ async function versions(setDefaults=false) {
 function textEdits(pair) {
   return manifest.edits.filter(e => e.before_pages.includes(pair.before) || e.after_pages.includes(pair.after));
 }
+function searchText(pair) {
+  const pages=['before','after'].map(side=>{
+    const page=pair[side]===null?null:manifest.pages[side][pair[side]-1];
+    return page?.text ?? page?.title ?? '';
+  });
+  return [pair.title,pair.before??'',pair.after??'',...pages,...textEdits(pair).map(e=>e.added+' '+e.removed)].join(' ').toLocaleLowerCase();
+}
 function filterPages(reset=false) {
   if(!manifest) return;
-  const filter=$('filter').value, search=$('search').value.toLocaleLowerCase();
-  visible=manifest.pairs.filter(p => (filter==='all'||filter==='changed'&&p.changed||filter==='text'&&(p.added||p.removed)||filter==='objects'&&p.changed&&p.hints.length||filter==='visual'&&p.kind==='visual / layout') && (!search||`${p.title} ${p.before} ${p.after} ${textEdits(p).map(e=>e.added+' '+e.removed).join(' ')}`.toLocaleLowerCase().includes(search)));
+  const filter=$('filter').value, search=$('search').value.trim().toLocaleLowerCase();
+  visible=manifest.pairs.filter(p => (filter==='all'||filter==='changed'&&p.changed||filter==='text'&&(p.added||p.removed)||filter==='objects'&&p.changed&&p.hints.length||filter==='visual'&&p.kind==='visual / layout') && (!search||searchText(p).includes(search)));
   if(reset || !visible.some(p=>p.id===selected)) selected=visible[0]?.id??-1;
   $('pages').replaceChildren();
   for(const pair of visible) {
@@ -48,7 +55,9 @@ function render() {
   $('prev').disabled=!pair||visible.indexOf(pair)===0; $('next').disabled=!pair||visible.indexOf(pair)===visible.length-1;
   $('text-panel').hidden=!pair||view!=='diff';
   if(!pair) {
-    const note=document.createElement('p'); note.className='welcome'; note.textContent='No pages match this filter. Choose All pages to browse the report.'; $('canvas').append(note); return;
+    $('heading').textContent='No matching pages';
+    $('comparison-label').textContent='REPORT COMPARISON';
+    const note=document.createElement('p'); note.className='welcome'; note.textContent=$('search').value.trim()?'No pages match this search. Clear the search or choose another filter.':'No pages match this filter. Choose All pages to browse the report.'; $('canvas').append(note); return;
   }
   $('heading').textContent=`Page ${pair.before??'—'} → ${pair.after??'—'}`;
   $('comparison-label').textContent=pair.kind.toUpperCase();
@@ -68,7 +77,8 @@ function render() {
       if(zoom==='page') {
         const workspace=$('canvas').parentElement;
         const height=Math.max(300,Math.min(window.innerHeight,workspace.clientHeight)-workspace.querySelector('.review-header').offsetHeight-workspace.querySelector('.toolbar').offsetHeight-86);
-        const width=($('canvas').clientWidth-80)/sides.length;
+        const style=getComputedStyle($('canvas')), columns=style.flexDirection==='column'?1:sides.length;
+        const width=($('canvas').clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-(columns-1)*parseFloat(style.columnGap))/columns;
         column.style.width=`${Math.min(width,height*page.width/page.height)}px`;
       } else if(zoom!=='fit') column.style.width=`${page.width*Number(zoom)/100*96/72}px`;
       column.append(image);
@@ -94,6 +104,9 @@ async function load() {
   $('notes').textContent=manifest.notes.join(' ');
   for(const [id,path] of [['download-package','package'],['download-pdf','diff']]) { $(id).href=url('/download/'+path+'?session='+manifest.session); $(id).hidden=false; }
   $('download-pdf').textContent=manifest.pdf_export?.layout==='latex'?'Export LaTeX PDF ↗':'Export PDF ↗';
+  $('read-pdf').href=url('/view/diff?session='+manifest.session);
+  $('read-pdf').textContent=manifest.pdf_export?.layout==='pages'?'Read comparison PDF ↗':'Read inline diff ↗';
+  $('read-pdf').hidden=false;
   if(manifest.before.commit) $('before').value=manifest.before.commit;
   if(manifest.after.commit) $('after').value=manifest.after.commit;
   filterPages(true);

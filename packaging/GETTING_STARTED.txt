@@ -1,0 +1,63 @@
+ReportLens portable release
+===========================
+AI operates the CLI while people review report differences in a local browser.
+
+1. Extract the entire archive. Keep reportlens, _internal and public-demo together.
+2. Double-click Start-ReportLens.command (Mac) or Start-ReportLens.cmd (Windows).
+   The included fictional garden comparison opens in your default browser.
+   Keep the terminal window running. Ctrl+C stops the local server.
+3. Open another .reportlens using the viewer's Open button, or drag a package onto
+   the Windows launcher. On Mac, use the CLI shown below for an arbitrary package.
+
+Python and the PDF libraries are included. No Python installation, Git, TeX or
+source report is needed to view/share existing packages or compare two PDFs.
+A browser is required. Nothing is uploaded; the server only binds to 127.0.0.1.
+
+AI / terminal entry (from the extracted folder)
+---------------------------------------------
+Mac:     ./reportlens --help
+Windows: .\reportlens.exe --help
+
+Substitute the matching executable for 'reportlens' in these examples:
+  reportlens gui --session-file local.reportlens-session.json --output review/viewer
+  reportlens compare --before-pdf before.pdf --after-pdf after.pdf --output review --json
+  reportlens present review/pdf-comparison.reportlens --session local.reportlens-session.json
+
+Keep the first command running. After each writing checkpoint, repeat compare
+and present in another terminal/process; the existing browser updates. Use the
+absolute package path returned by --json. Treat the session file as private.
+To view a shared package directly:
+  reportlens gui public-demo/garden-review.reportlens
+  reportlens export review/pdf-comparison.reportlens --output review.pdf
+  reportlens gui --config /absolute/path/reportlens.json
+
+Use absolute paths from an AI's working directory. By default, CLI output goes
+into .reportlens in the current directory; pass --output for another location.
+Double-click sessions instead use your per-user ReportLens application-data
+folder. Existing packages and source reports are read without modifying them.
+
+Git comparisons and monitoring require Git installed and available on PATH.
+Native LaTeX comparisons additionally require the report's TeX toolchain,
+latexdiff and Perl. These external tools are not bundled. Only run trusted report
+build commands. Monitor mode runs while the ReportLens process remains alive.
+
+These portable releases are not Windows publisher-signed, or Apple Developer ID
+signed/notarized. Operating systems may ask for approval before first launch.
+On Mac, follow the system's Privacy & Security / Open Anyway procedure only for
+this verified download; do not disable system-wide security protections. Windows
+may show SmartScreen; verify the release and SHA256SUMS.txt before approving.
+The bundled Mac executable has the ad-hoc signature required by Apple Silicon;
+this is not publisher verification. CI smoke tests do not simulate these desktop
+approval dialogs. Use the source installation if your device policy blocks
+unsigned programs.
+
+Download the asset matching your CPU: macos-arm64 (Apple Silicon), macos-x64
+(Intel), windows-x64 (64-bit Windows). CI validates Mac on macOS 15 and Windows
+on Windows Server 2022; other OS releases and physical desktops are not covered
+by that CI evidence. Linux uses the Python source installation in the README.
+
+Full documentation, AI workflow, dependencies and limitations:
+https://github.com/J030104/Report-Lens
+
+LICENSE covers ReportLens. licenses/ and THIRD_PARTY_NOTICES.txt contain the
+bundled runtime and library notices. BUILD_INFO.json records the build versions.

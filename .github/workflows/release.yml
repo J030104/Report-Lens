@@ -1,0 +1,73 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Require a matching version tag
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          python - <<'PY'
+          import os, tomllib
+          version = tomllib.load(open('pyproject.toml', 'rb'))['project']['version']
+          expected = f'refs/tags/v{version}'
+          assert os.environ['RELEASE_REF'] == expected, f'Run from {expected}; no branch releases.'
+          PY
+  tests:
+    needs: version
+    uses: ./.github/workflows/test.yml
+  builds:
+    needs: tests
+    uses: ./.github/workflows/build.yml
+  publish:
+    needs: [version, tests, builds]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: portable-*
+          merge-multiple: true
+          path: release-assets
+      - name: Validate assets and write checksums
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, tomllib
+          version = tomllib.load(open('pyproject.toml', 'rb'))['project']['version']
+          root = Path('release-assets')
+          expected = {f'ReportLens-{version}-{name}' for name in (
+              'macos-arm64.tar.gz', 'macos-x64.tar.gz', 'windows-x64.zip')}
+          assert {p.name for p in root.iterdir()} == expected, 'Unexpected or missing release files'
+          lines = [f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}' for p in sorted(root.iterdir())]
+          (root / 'SHA256SUMS.txt').write_text('\n'.join(lines) + '\n')
+          PY
+      - name: Publish tested portable assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" --verify-tag --draft --title "ReportLens $RELEASE_TAG" --notes-file packaging/RELEASE_NOTES.md release-assets/*
+          gh release edit "$RELEASE_TAG" --draft=false --latest
+      - name: Verify published download URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].url' > release-urls.txt
+          while IFS= read -r url; do curl --fail --location --head --retry 3 "$url" >/dev/null; done < release-urls.txt

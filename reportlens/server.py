@@ -5,7 +5,9 @@ from urllib.parse import parse_qs, urlparse
 import hmac
 import json
 import mimetypes
+import os
 import secrets
+import signal
 import threading
 import uuid
 import webbrowser
@@ -21,7 +23,7 @@ def make_server(service, port=0):
         def log_message(self, *_):
             pass  # Do not put capability tokens in access logs.
 
-        def respond(self, data, mime="application/json", status=200, filename=None):
+        def respond(self, data, mime="application/json", status=200, filename=None, inline=False):
             if not isinstance(data, bytes):
                 data = json.dumps(data, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
@@ -32,7 +34,8 @@ def make_server(service, port=0):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
             if filename:
-                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                disposition = "inline" if inline else "attachment"
+                self.send_header("Content-Disposition", f'{disposition}; filename="{filename}"')
             self.end_headers()
             try:
                 self.wfile.write(data)
@@ -78,7 +81,7 @@ def make_server(service, port=0):
                     if file.suffix != ".png" or not file.is_file():
                         raise ValueError("Page image is unavailable")
                     self.respond(file.read_bytes(), "image/png")
-                elif path.startswith("/download/"):
+                elif path.startswith("/download/") or path == "/view/diff":
                     session = int(parse_qs(urlparse(self.path).query).get("session", [service.state["generation"]])[0])
                     directory, _ = service.sessions[session]
                     if not directory: raise ValueError("No comparison is open")
@@ -90,7 +93,7 @@ def make_server(service, port=0):
                     elif kind in ("diff", "before", "after"):
                         file = directory / f"{kind}.pdf"
                         if not file.is_file(): raise ValueError("This package does not contain a diff PDF")
-                        self.respond(file.read_bytes(), "application/pdf", filename=f"{kind}.pdf")
+                        self.respond(file.read_bytes(), "application/pdf", filename=f"{kind}.pdf", inline=path == "/view/diff")
                     else:
                         raise ValueError("Unknown download")
                 else:
@@ -142,14 +145,58 @@ def make_server(service, port=0):
     return server
 
 
-def serve(service, port=0, open_browser=True):
+def serve(service, port=0, open_browser=True, session_file=None):
     server = make_server(service, port)
-    print(f"ReportLens is ready: {server.url}", flush=True)
-    print("Keep this process running for the GUI and commit monitoring. Ctrl+C stops it.", flush=True)
-    threading.Thread(target=service.monitor_loop, daemon=True).start()
-    if open_browser: webbrowser.open(server.url)
-    try: server.serve_forever()
-    except KeyboardInterrupt: pass
+    session = None
+    session_identity = None
+    session_written = False
+    previous_sigterm = None
+
+    def stop_requested(_signum, _frame):
+        raise KeyboardInterrupt
+
+    try:
+        # Background-process tools normally send SIGTERM. Route it through the
+        # same cleanup as Ctrl+C; only the main thread can install handlers.
+        if threading.current_thread() is threading.main_thread():
+            previous_sigterm = signal.signal(signal.SIGTERM, stop_requested)
+        session = Path(session_file).resolve() if session_file else None
+        if session:
+            session.parent.mkdir(parents=True, exist_ok=True)
+            # Never truncate a report or another viewer's capability file.
+            try:
+                stream = session.open("x", encoding="utf-8")
+            except FileExistsError as error:
+                raise ValueError(
+                    f"Session file already exists: {session}. If its viewer is running, "
+                    "use that session with present. If it has stopped, choose a new "
+                    "--session-file path or remove only the stale session file."
+                ) from error
+            with stream:
+                info = os.fstat(stream.fileno())
+                session_identity = (info.st_dev, info.st_ino)
+                session.chmod(0o600)
+                json.dump({"url": server.url}, stream)
+            session_written = True
+        print(f"ReportLens is ready: {server.url}", flush=True)
+        print("Keep this process running for the GUI and commit monitoring. Ctrl+C stops it.", flush=True)
+        threading.Thread(target=service.monitor_loop, daemon=True).start()
+        if open_browser:
+            webbrowser.open(server.url)
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
     finally:
         service.stop.set()
         server.server_close()
+        if session_identity is not None:
+            try:
+                info = session.stat()
+                if (info.st_dev, info.st_ino) == session_identity:
+                    content = json.loads(session.read_text(encoding="utf-8")) if session_written else None
+                    if not session_written or isinstance(content, dict) and content.get("url") == server.url:
+                        session.unlink()
+            except (OSError, ValueError):
+                pass
+        if previous_sigterm is not None:
+            signal.signal(signal.SIGTERM, previous_sigterm)
