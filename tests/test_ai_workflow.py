@@ -86,9 +86,20 @@ class AIWorkflowTests(unittest.TestCase):
                     try:
                         deadline = time.monotonic() + 10
                         ready = False
+                        opener = build_opener(ProxyHandler({}))
                         while time.monotonic() < deadline and process.poll() is None:
                             try:
-                                ready = bool(json.loads(session.read_text())["url"])
+                                session_url = json.loads(session.read_text())["url"]
+                                remaining = deadline - time.monotonic()
+                                if remaining <= 0:
+                                    break
+                                # The session file is written before startup is
+                                # printed. Wait for the real request loop so an
+                                # immediate SIGTERM cannot interrupt that gap.
+                                with opener.open(session_url.replace("/?", "/api/status?"),
+                                                 timeout=min(1, remaining)) as response:
+                                    state = json.load(response)
+                                    ready = response.status == 200 and state["generation"] == 0 and not state["busy"]
                             except (OSError, ValueError, KeyError):
                                 pass
                             if ready:
@@ -98,7 +109,7 @@ class AIWorkflowTests(unittest.TestCase):
                             if process.poll() is None:
                                 process.kill()
                             stdout, stderr = process.communicate(timeout=10)
-                            self.fail(f"GUI did not write its session file; exit={process.returncode}; "
+                            self.fail(f"GUI did not serve authenticated status; exit={process.returncode}; "
                                       f"stdout={stdout!r}; stderr={stderr!r}")
                         self.assertEqual(session.stat().st_mode & 0o777, 0o600)
                         process.terminate()
