@@ -5,9 +5,26 @@ its user writes and reviews a report. It does not call an AI model, edit the rep
 or create commits. The human-facing interface is a browser showing Before, After
 and Diff. Keep the human's current writing task and repository permissions in force.
 
+## Choose what the user needs to see
+
+- **“What did AI change?”** Show the full inline diff, with red deletions and
+  green additions together. Keep original pages available for checking context.
+- **“Only show this revision in my long report.”** Use the changes-only digest:
+  changed passages with a little context and complete changed visuals. Available
+  from **v0.3.0** in portable and Python installations.
+- **“Check that diagram or table.”** Show complete before/after visuals. Return
+  to the original page pair when extraction or layout needs a closer look.
+- **“Send it to my teacher or colleague.”** Export a PDF for any PDF reader.
+  Share a `.reportlens` package when the recipient also needs interactive review.
+
+Use explicit PDFs for drafts, Git comparisons for committed revisions, and the
+persistent viewer when the AI is making successive edits. The digest and full
+inline diff are alternative ways to read the same comparison; the digest does
+not replace the complete report or its native LaTeX diff.
+
 ## Install and choose the executable
 
-Use a matching [release archive](https://github.com/J030104/Report-Lens/releases)
+Use a matching [v0.3.0 release archive](https://github.com/J030104/Report-Lens/releases/tag/v0.3.0)
 for macOS arm64/x64 or Windows x64. Extract the entire folder; do not move its
 executable away from `_internal`. Use `./reportlens` on macOS or
 `.\reportlens.exe` on Windows. No arguments open the synthetic demo. The included
@@ -99,6 +116,99 @@ checkpoints and obtain paths from JSON instead of constructing them in integrati
 A successful comparison does not certify the report's technical correctness or
 prove that every edit is intentional. Summarize what changed and let the user
 review the relevant original pages.
+
+## Changes-only digest
+
+Use this when the user wants to review the latest revision without scrolling
+through all the unchanged content. A digest is a **reflowed reading copy derived
+from the comparison's original PDFs**: changed text with a small amount of context,
+and complete old/new visual regions. It does not crop or reproduce the typography
+of a native LaTeX diff. The full inline comparison remains unchanged and available
+alongside it.
+
+**Availability:** use **ReportLens v0.3.0 or later**. Both portable executables
+and Python installations include the digest. Verify `reportlens digest --help`
+when integrating an installed version; use the executable selected above.
+
+Choose the comparison pair deliberately. For only the latest revision, compare
+the previous accepted PDF/commit against the new version. A package compared
+against the beginning of a writing session produces a cumulative digest; the
+digest does not infer which edits occurred most recently.
+
+From the package returned by `compare --json`:
+
+```sh
+reportlens digest review/pdf-comparison.reportlens --output review/revision-1-digest --context-words 30 --json
+```
+
+`--output` must name a new directory: an existing directory, file or symlink is
+rejected, even if empty. Use a distinct name for each checkpoint. The command
+reads the package without changing it, requires no TeX, and creates:
+
+- `digest.pdf`: the standalone changes-only reading copy, with page references
+  and a full source-page appendix when needed.
+- `digest.html`: the same review as self-contained HTML content and visual images;
+  its links to the complete reports depend on the companion PDF files.
+- `digest.json`: structured digest data for an assistant or integration.
+- `before.pdf` and `after.pdf`: complete copies of both original reports.
+- `full-diff.pdf`: an unchanged copy of the package's embedded comparison PDF,
+  when one is present. A legacy package without it still produces a digest.
+
+With `--json`, stdout is a single result containing `summary`, `context_words`,
+`directory`, `pdf`, `html`, `manifest`, `before_pdf`, `after_pdf`, `full_pdf`, and
+`source_package`. Artifact paths are absolute; `manifest` points to `digest.json`,
+and `full_pdf` is `null` if the package has no embedded comparison PDF. Read errors
+from stderr and do not present a stale digest after a nonzero exit.
+
+`--context-words` defaults to 30 and accepts integers from 0 through 100. It keeps
+up to that many unchanged words on each side of actual changed text. Overlapping
+or nearby excerpts merge, and changed text is not shortened. This bounds context,
+not total length: a large rewrite may still require many pages. No changes produces
+an explicit no-change statement rather than invented review content.
+
+In the GUI, select **Changes only** to generate and read the digest
+for the current comparison. It uses the default 30-word context. Keep this panel
+selected while the AI sends sequential `present` updates; the panel follows the
+current comparison. Its page buttons return to the original page pair, and
+**Export changes PDF** downloads the digest. Existing Before/After/Diff and
+**Read inline diff** remain available for the full report. A downloaded PDF or an
+already-open PDF tab stays on that version. The GUI-exported PDF uses printed
+source-page references rather than links to your running viewer. Digest data in
+the viewer is limited to 64 MB; use the full-report views if that limit is reached.
+
+Complete old/new visual regions that can be located reliably remain visible in
+the main reading flow.
+When extraction cannot locate a visual change reliably, or a layout-only change
+needs original context, the digest shows a compact explanation and source-page
+references. In the viewer and offline HTML, full-page fallback images are closed
+by default under **Show complete source pages**; expand them when needed. In the
+PDF, **View complete source pages in appendix** jumps to the retained full pages
+at the end, with a link back to the change notice. This keeps text edits and
+those visual comparisons readable before the full-page images.
+
+The appendix still contributes to the total PDF length, so a digest is not
+guaranteed to be shorter. Review fallback pages when interpreting uncertain
+changes. The digest does not isolate changed chart data or perform semantic figure
+analysis or OCR. Source-PDF text extraction, page alignment and visual detection
+share the [comparison limits](#limits-and-trust).
+
+If the digest PDF's font lacks a character in a Before/After source label (such as
+a filename), that character appears as a Unicode escape such as `\u0394`. The
+original label remains intact in HTML and JSON. Unsupported report-body glyphs
+remain in original images rather than being replaced by these label escapes.
+
+For Chinese reports, PDF-based comparison can match unspaced text as whole lines
+and retain Chinese-containing lines as images rather than character-level inline
+text. Merged PDF source labels can still show boxes for Chinese filenames; ASCII
+filenames are a temporary workaround. See the [Chinese checks and limitations](CHINESE_SUPPORT.md)
+for the separate native LaTeX findings and tested boundaries.
+
+For a teacher or colleague who only needs the digest, send `digest.pdf`; any PDF
+reader can open it and printed page references remain useful without companions.
+Send the whole folder only when you also intend to share both complete reports
+and want the links to the originals/full comparison to work. The digest itself
+can expose unchanged context, complete visuals and fallback pages, so “changes
+only” does not imply redaction or confidentiality filtering.
 
 ## Configure a Git report
 

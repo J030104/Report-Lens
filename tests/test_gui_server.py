@@ -64,7 +64,7 @@ class InlinePdfTests(unittest.TestCase):
 
     def test_reader_does_not_expose_other_paths(self):
         self.activate('one', b'%PDF synthetic')
-        for route, expected in [('/view/before', 404), ('/view/package', 404),
+        for route, expected in [('/view/unknown', 404), ('/view/package', 404),
                                 ('/view/diff?session=999&', 400)]:
             with self.subTest(route=route):
                 separator = '' if route.endswith('&') else '?'

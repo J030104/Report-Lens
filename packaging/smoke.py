@@ -1,6 +1,7 @@
 """Exercise the extracted release itself, with no Python/Git/TeX on its PATH."""
 import argparse
 import hashlib
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -14,8 +15,8 @@ import tempfile
 import threading
 import time
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
-from urllib.request import urlopen
+from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.request import Request, urlopen
 import zipfile
 
 
@@ -29,7 +30,88 @@ def check_pdf(path):
     require(path.read_bytes().startswith(b"%PDF-"), f"Invalid PDF: {path}")
 
 
-def check_gui(binary, package, root, env):
+
+class DigestLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.hrefs = []
+        self.images = []
+
+    def handle_starttag(self, tag, attributes):
+        values = dict(attributes)
+        if tag == "a" and values.get("href"):
+            self.hrefs.append(values["href"])
+        if tag == "img":
+            self.images.append(values.get("src", ""))
+
+
+def check_digest_data(data):
+    require(data["format"] == "reportlens-digest" and data["version"] == 1, "Invalid digest schema")
+    summary = data["summary"]
+    require(summary["entries"] == len(data["entries"]), "Digest entry count does not match its contents")
+    require(sum(summary[name] for name in ("text_entries", "visual_entries", "fallback_entries")) == summary["entries"],
+            "Digest entry type counts are inconsistent")
+
+
+def check_digest(binary, package, root, env, context_words=30, expect_changes=True):
+    """Exercise the public digest command with the packaged executable only."""
+    root.mkdir(parents=True, exist_ok=True)
+    destination = root / "offline review"
+    original = hashlib.sha256(package.read_bytes()).hexdigest()
+    command = [str(binary), "digest", str(package), "--output", str(destination),
+               "--context-words", str(context_words), "--json"]
+    result = subprocess.run(command, cwd=root, env=env, capture_output=True,
+                            text=True, encoding="utf-8", timeout=120)
+    require(result.returncode == 0, f"Frozen digest command failed: {result.stderr}")
+    output = json.loads(result.stdout)  # Any diagnostic on stdout is a failure.
+    require(output["context_words"] == context_words, "Digest ignored its context limit")
+    require(output["directory"] == str(destination.resolve()), "Digest directory is not an absolute output path")
+    require(output["source_package"] == str(package.resolve()), "Digest source package path changed")
+    for key in ("pdf", "html", "manifest", "before_pdf", "after_pdf", "full_pdf"):
+        path = Path(output[key])
+        require(path.is_absolute() and path.is_file(), f"Digest output path is unusable: {key}")
+        require(path.parent == destination.resolve(), f"Digest output escaped its review folder: {key}")
+    check_pdf(Path(output["pdf"]))
+    data = json.loads(Path(output["manifest"]).read_text(encoding="utf-8"))
+    check_digest_data(data)
+    require(data["summary"] == output["summary"], "Digest JSON stdout and manifest disagree")
+    require(data["context_words"] == context_words, "Digest manifest context limit changed")
+    require(bool(data["entries"]) == expect_changes, "Digest did not reflect whether the reports changed")
+    with zipfile.ZipFile(package) as source:
+        for key, member in (("before_pdf", "before.pdf"), ("after_pdf", "after.pdf"), ("full_pdf", "diff.pdf")):
+            require(Path(output[key]).read_bytes() == source.read(member), f"Digest rewrote its {member} source copy")
+    html = Path(output["html"]).read_text(encoding="utf-8")
+    links = DigestLinks()
+    links.feed(html)
+    linked_files = set()
+    for href in links.hrefs:
+        target = urlsplit(href)
+        require(not target.scheme and not target.netloc, "Offline digest contains a nonlocal report link")
+        if target.path:
+            filename = unquote(target.path)
+            require((destination / filename).is_file(), "Offline digest has a broken report link")
+            linked_files.add(filename)
+    require({"before.pdf", "after.pdf", "full-diff.pdf"} <= linked_files, "Offline digest is missing original/full-report links")
+    require(all(value.startswith("data:image/png;base64,") for value in links.images),
+            "Offline digest has an external or missing visual")
+    if not expect_changes:
+        require("No changes detected" in html, "Unchanged digest has no clear empty state")
+    saved = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in destination.iterdir()}
+    refused = subprocess.run(command, cwd=root, env=env, capture_output=True,
+                             text=True, encoding="utf-8", timeout=30)
+    require(refused.returncode != 0 and not refused.stdout and "already exists" in refused.stderr,
+            "Frozen digest silently overwrote an existing output directory")
+    require(saved == {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in destination.iterdir()},
+            "Refused digest command still changed existing outputs")
+    refused = subprocess.run([str(binary), "digest", str(package), "--output", str(package), "--json"],
+                             cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=30)
+    require(refused.returncode != 0 and not refused.stdout and "input package" in refused.stderr,
+            "Frozen digest accepted its input package as output")
+    require(hashlib.sha256(package.read_bytes()).hexdigest() == original, "Digest modified its original package")
+    return data
+
+
+def check_gui(binary, package, root, env, replacement_package=None):
     root.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen([str(binary), "gui", str(package), "--no-browser", "--no-watch",
                              "--output", str(root / "viewer"), "--session-file", str(root / "viewer-session.json")], stdout=subprocess.PIPE,
@@ -56,8 +138,10 @@ def check_gui(binary, package, root, env):
             request_url = origin + path + ("&" if "?" in path else "?") + parts.query
             with urlopen(request_url, timeout=15) as response:
                 return response.read()
-        require(b"ReportLens" in get("/"), "Missing bundled viewer HTML")
-        require(len(get("/app.js")) > 1000, "Missing bundled JavaScript")
+        viewer_html = get("/")
+        require(b"ReportLens" in viewer_html and b"Changes only" in viewer_html, "Missing bundled changes-only viewer HTML")
+        viewer_script = get("/app.js")
+        require(len(viewer_script) > 1000 and b"/api/digest" in viewer_script, "Missing bundled digest JavaScript")
         require(len(get("/style.css")) > 100, "Missing bundled CSS")
         status = json.loads(get("/api/status"))
         require(not status["error"] and not status["busy"], "GUI did not open package")
@@ -76,13 +160,47 @@ def check_gui(binary, package, root, env):
             inline_pdf = response.read()
         require(inline_pdf == get("/download/diff" + session_query),
                 "Inline diff differs from the downloadable PDF for the same session")
-        presented = subprocess.run([str(binary), "present", str(package), "--session",
+        old_digest = get("/api/digest" + session_query)
+        digest_data = json.loads(old_digest)
+        check_digest_data(digest_data)
+        require(digest_data["context_words"] == 30, "Viewer digest has an unexpected context limit")
+        for key in ("added_words", "removed_words", "changed_pairs", "page_pairs"):
+            require(digest_data["summary"][key] == manifest["summary"][key], "Viewer digest does not match its report session")
+        with urlopen(origin + "/download/digest" + session_query + "&" + parts.query, timeout=45) as response:
+            require(response.headers.get_content_type() == "application/pdf", "Digest download is not a PDF")
+            require(response.headers.get("Content-Disposition", "").startswith("attachment"), "Digest PDF is not a shareable download")
+            old_digest_pdf = response.read()
+        require(old_digest_pdf.startswith(b"%PDF-") and len(old_digest_pdf) > 1000, "Digest PDF download is missing or empty")
+        capability = parse_qs(parts.query)["token"][0].encode()
+        require(capability not in old_digest_pdf and origin.encode() not in old_digest_pdf,
+                "Shared digest PDF contains a live viewer capability")
+        replacement = replacement_package or package
+        presented = subprocess.run([str(binary), "present", str(replacement), "--session",
                                     str(root / "viewer-session.json")], cwd=root, env=env,
                                    capture_output=True, text=True, encoding="utf-8", timeout=45)
         require(presented.returncode == 0, f"AI present command failed: {presented.stderr}")
         result = json.loads(presented.stdout)
         require(result["generation"] > manifest["session"], "AI present did not refresh existing viewer")
-        for private_path in ("/api/manifest", "/view/diff"):
+        current_manifest = json.loads(get("/api/manifest"))
+        require(current_manifest["session"] == result["generation"], "Viewer generation does not match completed present")
+        current_digest = json.loads(get("/api/digest"))
+        check_digest_data(current_digest)
+        for key in ("added_words", "removed_words", "changed_pairs", "page_pairs"):
+            require(current_digest["summary"][key] == current_manifest["summary"][key], "Digest kept the previous report after present")
+        if replacement_package is not None and replacement_package.resolve() != package.resolve():
+            require(current_digest != digest_data, "Presenting different reports did not replace the current digest data")
+        require(get("/api/digest" + session_query) == old_digest, "Old pinned digest data changed after present")
+        require(get("/download/digest" + session_query) == old_digest_pdf, "Old pinned digest PDF changed after present")
+        require(get("/download/digest").startswith(b"%PDF-"), "Updated digest PDF is unavailable")
+        for route in ("/api/digest", "/download/digest"):
+            for suffix, headers in (("?token=wrong", {}), ("?" + parts.query, {"Origin": "https://example.invalid"}),
+                                    ("?" + parts.query, {"Host": "example.invalid"})):
+                try:
+                    urlopen(Request(origin + route + suffix, headers=headers), timeout=10)
+                    raise RuntimeError("Digest route accepted an invalid token, origin, or host")
+                except HTTPError as error:
+                    require(error.code == 403, "Unexpected digest authorization response")
+        for private_path in ("/api/manifest", "/view/diff", "/api/digest", "/download/digest"):
             try:
                 urlopen(origin + private_path, timeout=10)
                 raise RuntimeError("GUI exposed report data without capability token")
@@ -188,6 +306,10 @@ def main():
         demo = bundle / "public-demo"
         before_hash = hashlib.sha256((demo / "before.pdf").read_bytes()).hexdigest()
         after_hash = hashlib.sha256((demo / "after.pdf").read_bytes()).hexdigest()
+        unchanged = json.loads(run("compare", "--before-pdf", demo / "before.pdf", "--after-pdf", demo / "before.pdf",
+                                   "--output", root / "compare-unchanged", "--json"))
+        unchanged_package = Path(unchanged["package"])
+        check_digest(binary, unchanged_package, root / "digest-unchanged", env, context_words=0, expect_changes=False)
         for layout in ("auto", "merged", "pages"):
             output = root / f"compare-{layout}"
             compared = json.loads(run("compare", "--before-pdf", demo / "before.pdf", "--after-pdf", demo / "after.pdf",
@@ -206,7 +328,8 @@ def main():
                 run("export", package, "--output", target, "--pdf-layout", export_layout)
                 check_pdf(target)
             if layout == "auto":
-                check_gui(binary, package, root, env)
+                check_digest(binary, package, root / "digest-pdf", env, context_words=5)
+                check_gui(binary, package, root, env, replacement_package=unchanged_package)
         # Existing native-LaTeX packages include their PDF; viewing/exporting
         # them must not invoke Git, Perl, latexdiff or a compiler.
         native = demo / "latex-review.reportlens"
@@ -215,7 +338,8 @@ def main():
         check_pdf(native_copy)
         with zipfile.ZipFile(native) as contents:
             require(native_copy.read_bytes() == contents.read("diff.pdf"), "Native package export changed the embedded PDF")
-        check_gui(binary, native, root / "native", env)
+        check_digest(binary, native, root / "digest-native", env)
+        check_gui(binary, native, root / "native", env, replacement_package=unchanged_package)
         require(hashlib.sha256((demo / "before.pdf").read_bytes()).hexdigest() == before_hash, "Before input changed")
         require(hashlib.sha256((demo / "after.pdf").read_bytes()).hexdigest() == after_hash, "After input changed")
         # A second phase verifies real Git subprocesses in the frozen app.
@@ -248,7 +372,9 @@ def main():
         check_launcher(bundle, root / "launcher")
     print("PASS: extracted portable binary; help; PDF auto/merged/pages comparisons; nine PDF exports;")
     print("      package GUI/static/assets/downloads/inline-PDF/token checks; AI JSON/present; native package without TeX;")
-    print("      Git/PDF snapshots and cache; unchanged inputs; license/provenance checks; real default launcher with browser probe.")
+    print("      digest PDF/HTML/JSON + original copies + overwrite refusal; changed/native/unchanged packages;")
+    print("      digest HTTP authorization + immutable sessions across present; Git/PDF snapshots/cache;")
+    print("      unchanged inputs; license/provenance checks; real default launcher with browser probe.")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,8 @@ import webbrowser
 
 from .package import MAX_PACKAGE, save_package
 
+MAX_DIGEST_JSON = 64 * 1024 * 1024
+
 
 class LoopbackHTTPServer(ThreadingHTTPServer):
     def server_bind(self):
@@ -28,6 +30,42 @@ class LoopbackHTTPServer(ThreadingHTTPServer):
 def make_server(service, port=0):
     token = secrets.token_urlsafe(32)
     web_root = Path(__file__).parent / "web"
+    digest_root = service.root / "digests" / uuid.uuid4().hex
+    digest_lock = threading.Lock()
+
+    def digest_file(session, pdf=False):
+        if session not in service.sessions:
+            raise ValueError("Comparison session is unavailable; open a comparison first.")
+        from .digest import build_digest, export_digest_pdf, validate_digest, DIGEST_VERSION
+        directory, manifest = service.sessions[session]
+        with digest_lock:
+            cache = digest_root / f"{session}-v{DIGEST_VERSION}"
+            data_file = cache / "changes.json"
+            if not data_file.is_file():
+                data = build_digest(directory, manifest)
+                validate_digest(data)
+                payload = json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
+                if len(payload) > MAX_DIGEST_JSON:
+                    raise ValueError("The changes-only review exceeds the 64 MB viewer limit. Use the full report views or Read inline diff.")
+                cache.mkdir(parents=True, exist_ok=True)
+                temporary = data_file.with_suffix(".partial")
+                temporary.write_bytes(payload)
+                temporary.replace(data_file)
+            if not pdf:
+                return data_file
+            target = cache / "changes.pdf"
+            if not target.is_file():
+                data = json.loads(data_file.read_text(encoding="utf-8"))
+                validate_digest(data)
+                # This download may be shared. Never embed the live viewer's
+                # capability token or machine-local URLs in the PDF.
+                temporary = target.with_suffix(".partial.pdf")
+                try:
+                    export_digest_pdf(data, temporary)
+                    temporary.replace(target)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            return target
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -42,7 +80,7 @@ def make_server(service, port=0):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
             if filename:
                 disposition = "inline" if inline else "attachment"
                 self.send_header("Content-Disposition", f'{disposition}; filename="{filename}"')
@@ -80,6 +118,9 @@ def make_server(service, port=0):
                     versions = service.repo.versions(False) if service.repo else []
                     relevant = service.repo.versions() if service.repo else []
                     self.respond({"versions": versions, "defaults": relevant[:2]})
+                elif path == "/api/digest":
+                    session = int(parse_qs(urlparse(self.path).query).get("session", [service.state["generation"]])[0])
+                    self.respond(digest_file(session).read_bytes())
                 elif path == "/api/manifest":
                     self.respond({**service.manifest, "session": service.state["generation"]} if service.manifest else None)
                 elif path.startswith("/assets/"):
@@ -91,19 +132,21 @@ def make_server(service, port=0):
                     if file.suffix != ".png" or not file.is_file():
                         raise ValueError("Page image is unavailable")
                     self.respond(file.read_bytes(), "image/png")
-                elif path.startswith("/download/") or path == "/view/diff":
+                elif path.startswith("/download/") or path in ("/view/diff", "/view/before", "/view/after"):
                     session = int(parse_qs(urlparse(self.path).query).get("session", [service.state["generation"]])[0])
                     directory, _ = service.sessions[session]
                     if not directory: raise ValueError("No comparison is open")
                     kind = path.rsplit("/", 1)[-1]
-                    if kind == "package":
+                    if kind == "digest":
+                        self.respond(digest_file(session, pdf=True).read_bytes(), "application/pdf", filename="changes.pdf")
+                    elif kind == "package":
                         file = directory / "download.reportlens"
                         if not file.is_file(): save_package(directory, file)
                         self.respond(file.read_bytes(), "application/zip", filename="comparison.reportlens")
                     elif kind in ("diff", "before", "after"):
                         file = directory / f"{kind}.pdf"
                         if not file.is_file(): raise ValueError("This package does not contain a diff PDF")
-                        self.respond(file.read_bytes(), "application/pdf", filename=f"{kind}.pdf", inline=path == "/view/diff")
+                        self.respond(file.read_bytes(), "application/pdf", filename=f"{kind}.pdf", inline=path in ("/view/diff", "/view/before", "/view/after"))
                     else:
                         raise ValueError("Unknown download")
                 else:

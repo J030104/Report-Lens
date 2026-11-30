@@ -1,6 +1,7 @@
 const token = new URL(location.href).searchParams.get('token') || '';
 const $ = id => document.getElementById(id);
 let manifest = null, visible = [], selected = 0, view = 'diff', generation = -1, busy = false, statusTimer;
+let digestState = null;
 const url = path => `${path}${path.includes('?')?'&':'?'}token=${encodeURIComponent(token)}`;
 async function api(path, data, raw=false) {
   const response = await fetch(url(path), data===undefined ? {} : {method:'POST', headers:raw?{}:{'Content-Type':'application/json'},body:raw?data:JSON.stringify(data)});
@@ -48,7 +49,20 @@ function filterPages(reset=false) {
   render();
 }
 function render() {
+  document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('selected',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view));});
   if(!manifest) return;
+  const changes=view==='changes';
+  $('review').classList.toggle('digest-mode',changes);
+  $('digest-panel').hidden=!changes;
+  $('canvas').hidden=changes;
+  $('page-toolbar').hidden=changes;
+  if(changes) {
+    $('text-panel').hidden=true;
+    $('heading').textContent='Changes only';
+    $('comparison-label').textContent='FOCUSED REVIEW';
+    renderDigest();
+    return;
+  }
   const pair=visible.find(p=>p.id===selected);
   $('canvas').replaceChildren(); $('edits').replaceChildren();
   $('position').textContent=`${pair?visible.indexOf(pair)+1:0} / ${visible.length}`;
@@ -96,8 +110,90 @@ function render() {
   if(!edits.length) { const note=document.createElement('p'); note.className='empty-edits'; note.textContent=pair.changed?'No extracted text edits on these pages. Inspect the complete Before/After views for visual or layout changes.':'No changes detected on these pages.'; $('edits').append(note); }
   document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('selected',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view));});
 }
+
+function digestNode(tag, className='', text='') {
+  const node=document.createElement(tag);
+  if(className)node.className=className;
+  if(text)node.textContent=text;
+  return node;
+}
+function openDigestPair(id) {
+  if(!manifest.pairs.some(pair=>pair.id===id))return;
+  view='diff'; selected=id; $('filter').value='all'; $('search').value='';
+  filterPages(); document.querySelector('.workspace').scrollTop=0;
+}
+function digestSourceLinks(entry) {
+  const links=digestNode('div','digest-source-links');
+  for(const id of entry.pair_ids) {
+    const pair=manifest.pairs.find(item=>item.id===id); if(!pair)continue;
+    const button=digestNode('button','',`Open page ${pair.before??'—'} → ${pair.after??'—'}`);
+    button.onclick=()=>openDigestPair(id); links.append(button);
+  }
+  return links;
+}
+function renderDigest() {
+  if(!digestState || digestState.session!==manifest.session)digestState={session:manifest.session,data:null,error:null,pending:null};
+  const state=digestState, panel=$('digest-panel'); panel.replaceChildren();
+  if(state.error) {
+    panel.append(digestNode('p','digest-error',state.error));
+    const retry=digestNode('button','','Try again');
+    retry.onclick=()=>{digestState=null;renderDigest();};panel.append(retry);return;
+  }
+  if(!state.data) {
+    panel.append(digestNode('p','digest-loading','Preparing the changes-only review…'));
+    if(!state.pending)state.pending=api('/api/digest?session='+state.session).then(data=>{
+      if(digestState!==state)return;
+      state.data=data;if(view==='changes')renderDigest();
+    }).catch(e=>{
+      if(digestState!==state)return;
+      state.error=e.message;if(view==='changes')renderDigest();
+    });
+    return;
+  }
+  const data=state.data, intro=digestNode('div','digest-intro');
+  const summary=digestNode('div');
+  summary.append(digestNode('h3','',`${data.entries.length} change ${data.entries.length===1?'group':'groups'}`));
+  summary.append(digestNode('p','',`About ${data.context_words} words of context around each text edit. Nearby edits are grouped; complete changed visuals stay together.`));
+  const download=digestNode('a','button secondary','Export changes PDF ↗');download.id='download-digest';
+  download.href=url('/download/digest?session='+state.session);intro.append(summary,download);panel.append(intro);
+  if(!data.entries.length)panel.append(digestNode('div','digest-empty','No changes detected. The two reports have the same extracted text and rendered pages.'));
+  for(const entry of data.entries) {
+    const card=digestNode('article','digest-card digest-'+entry.type);card.id='digest-'+entry.id;
+    const heading=digestNode('header','digest-card-heading');
+    heading.append(digestNode('h3','',entry.title),digestSourceLinks(entry));card.append(heading);
+    if(entry.type==='text') {
+      const paragraph=digestNode('p','digest-prose');
+      if(entry.leading_omitted)paragraph.append(digestNode('span','digest-ellipsis','… '));
+      entry.runs.forEach((run,index)=>{
+        if(index)paragraph.append(digestNode('span','',' '));
+        paragraph.append(digestNode(run.kind==='removed'?'del':run.kind==='added'?'ins':'span','',run.text));
+      });
+      if(entry.trailing_omitted)paragraph.append(digestNode('span','digest-ellipsis',' …'));
+      card.append(paragraph);
+    } else {
+      if(entry.reason)card.append(digestNode('p','digest-fallback-note',entry.reason));
+      const visuals=digestNode('div','digest-visuals');
+      for(const visual of entry.visuals) {
+        const figure=digestNode('figure','digest-visual '+visual.kind);
+        figure.append(digestNode('figcaption','',`${visual.side==='before'?'Before':'After'} · Page ${visual.page}${visual.complete_page?' · Complete page fallback':' · Complete visual'}`));
+        const image=document.createElement('img'); image.src=visual.image; image.loading='lazy';
+        image.alt=`${visual.complete_page?'Complete page':'Complete visual'} from ${visual.side} page ${visual.page}`;
+        image.width=visual.width;image.height=visual.height;figure.append(image);visuals.append(figure);
+      }
+      if(entry.type==='fallback') {
+        const details=digestNode('details','digest-fallback-pages');details.open=false;
+        details.append(digestNode('summary','','Show complete source pages'),visuals);
+        card.append(details);
+      } else card.append(visuals);
+    }
+    panel.append(card);
+  }
+  const notes=digestNode('div','digest-notes');for(const note of data.notes)notes.append(digestNode('p','',note));panel.append(notes);
+}
+
 async function load() {
   manifest=await api('/api/manifest'); if(!manifest) return;
+  $('changes-view').disabled=false;
   const s=manifest.summary; $('count').textContent=s.changed_pairs;
   $('stats').children[0].textContent=`+${s.added_words} added`; $('stats').children[1].textContent=`−${s.removed_words} removed`;
   $('subtitle').textContent=`${manifest.before.label} → ${manifest.after.label}`;
@@ -129,7 +225,7 @@ $('open').onclick=()=>$('file').click();
 $('file').onchange=async()=>{if(!$('file').files.length)return;try{await api('/api/open',$('file').files[0],true);}catch(e){error(e);}finally{$('file').value='';}};
 $('search').oninput=()=>filterPages(true); $('filter').onchange=()=>filterPages(true); $('zoom').onchange=render;
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render();});
-function move(offset){const i=visible.findIndex(p=>p.id===selected)+offset;if(i>=0&&i<visible.length){selected=visible[i].id;filterPages();}}
+function move(offset){if(view==='changes')return;const i=visible.findIndex(p=>p.id===selected)+offset;if(i>=0&&i<visible.length){selected=visible[i].id;filterPages();}}
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
 document.addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(e.key==='ArrowLeft')move(-1);if(e.key==='ArrowRight')move(1);});
 window.addEventListener('resize',()=>{if($('zoom').value==='page')render();});

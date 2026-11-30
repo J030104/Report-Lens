@@ -50,3 +50,44 @@ footer { font-size: 12px; }
 
 /* Numeric zoom must not inherit the reading-width cap of Fit width. */
 .canvas.single.zoomed .page-column { max-width: none; }
+
+
+/* Changes-only review keeps document order and provides full-page exits. */
+.digest-mode { grid-template-columns: minmax(0, 1fr); }
+.digest-mode > aside { display: none; }
+.view-switch { flex-wrap: wrap; }
+.digest-panel { max-width: 1160px; margin: 0 auto; padding: 28px 30px 40px; }
+.digest-intro { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
+.digest-intro h3 { margin: 0 0 8px; font-size: 22px; }
+.digest-intro p, .digest-notes { color: #66766c; line-height: 1.6; font-size: 14px; }
+.digest-intro p { margin: 0; max-width: 700px; }
+.digest-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; margin: 0 0 22px; padding: 24px 28px; }
+.digest-card-heading { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-bottom: 18px; }
+.digest-card-heading h3 { font-size: 17px; line-height: 1.5; margin: 3px 0; overflow-wrap: anywhere; }
+.digest-source-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.digest-source-links button { font-size: 12px; padding: 7px 10px; }
+.digest-prose { font-size: 18px; line-height: 1.9; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.digest-prose del { background: #fbe8ec; color: #a62d43; text-decoration-thickness: 1px; }
+.digest-prose ins { background: #e1f3e5; color: #097145; text-decoration: underline; text-underline-offset: 3px; }
+.digest-ellipsis { color: #839184; }
+.digest-visuals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.digest-visual { min-width: 0; margin: 0; }
+.digest-visual figcaption { font-size: 13px; margin-bottom: 10px; }
+.digest-visual img { display: block; max-width: 100%; width: 100%; height: auto; border: 1px solid var(--line); background: #fff; }
+.digest-fallback-note { border-left: 3px solid #b99a50; padding: 8px 12px; background: #faf7ec; color: #6e612f; font-size: 14px; line-height: 1.6; }
+.digest-loading, .digest-empty { padding: 40px 20px; text-align: center; line-height: 1.7; color: #607263; }
+.digest-error { color: #a62d43; line-height: 1.6; }
+.digest-notes p { margin: 8px 0; }
+@media (max-width: 750px) {
+  .digest-panel { padding: 20px 15px; }
+  .digest-intro, .digest-card-heading { flex-direction: column; align-items: stretch; gap: 12px; }
+  .digest-intro .button { align-self: flex-start; }
+  .digest-card { padding: 18px 16px; }
+  .digest-source-links { justify-content: flex-start; }
+  .digest-visuals { grid-template-columns: minmax(0, 1fr); }
+  .digest-prose { font-size: 16px; }
+}
+
+.digest-fallback-pages { margin: 16px 0 0; background: #fafbf8; }
+.digest-fallback-pages > summary { padding: 12px 14px; font-size: 14px; }
+.digest-fallback-pages[open] > .digest-visuals { padding: 0 14px 14px; }

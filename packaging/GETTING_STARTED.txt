@@ -1,17 +1,33 @@
-ReportLens portable release
-===========================
+ReportLens v0.3.0 portable release
+================================
 AI operates the CLI while people review report differences in a local browser.
 
 1. Extract the entire archive. Keep reportlens, _internal and public-demo together.
 2. Double-click Start-ReportLens.command (Mac) or Start-ReportLens.cmd (Windows).
    The included fictional garden comparison opens in your default browser.
    Keep the terminal window running. Ctrl+C stops the local server.
-3. Open another .reportlens using the viewer's Open button, or drag a package onto
-   the Windows launcher. On Mac, use the CLI shown below for an arbitrary package.
+3. Open another .reportlens using the viewer's Open comparison button, or drag a
+   package onto the Windows launcher. On Mac, use the CLI below for a package.
+4. Choose Changes only to read the edits with a little context. Read inline diff
+   opens the full prepared PDF; Before/After/Diff keeps original pages available.
 
-Python and the PDF libraries are included. No Python installation, Git, TeX or
-source report is needed to view/share existing packages or compare two PDFs.
-A browser is required. Nothing is uploaded; the server only binds to 127.0.0.1.
+Python and the PDF libraries are included. No separate Python installation, Git,
+TeX or source report is needed to view packages, compare PDFs, create a digest or
+export an existing comparison. A browser is required for the viewer. Nothing is
+uploaded; the server only binds to 127.0.0.1.
+
+Reading and sharing changes
+---------------------------
+Changes only is available from v0.3.0. Its default is up to 30 unchanged words
+on each side of a text edit; changed text is not shortened. Whole located visual
+regions stay visible. Uncertain changes show their reason and page references;
+expand Show complete source pages to inspect the retained original pages.
+
+Export changes PDF produces a shareable PDF with source-page references and no
+live viewer URL or token. Full-page fallbacks are in a linked appendix so you can
+read the actual edits first. The appendix and large rewrites can still make the
+PDF long. This is a reflowed reading copy, not an AI-written summary, OCR or
+semantic chart analysis. Check the original pages when interpreting changes.
 
 AI / terminal entry (from the extracted folder)
 ---------------------------------------------
@@ -24,22 +40,56 @@ Substitute the matching executable for 'reportlens' in these examples:
   reportlens present review/pdf-comparison.reportlens --session local.reportlens-session.json
 
 Keep the first command running. After each writing checkpoint, repeat compare
-and present in another terminal/process; the existing browser updates. Use the
-absolute package path returned by --json. Treat the session file as private.
-To view a shared package directly:
+and present in another terminal/process; the existing browser updates, including
+Changes only when selected. Use one writer per viewer and wait for present to
+finish before sending another update. Use the absolute package path returned by
+--json. Treat the session file as private; never share it with the report.
+
+To open a shared package or export its full PDF:
   reportlens gui public-demo/garden-review.reportlens
   reportlens export review/pdf-comparison.reportlens --output review.pdf
+
+To generate an offline changes-only review:
+  reportlens digest review/pdf-comparison.reportlens --output review/revision-1-digest --context-words 30 --json
+
+The output directory must be new, even if an existing directory is empty.
+--context-words accepts integers 0 through 100. The new folder contains:
+  digest.pdf, digest.html, digest.json, before.pdf, after.pdf
+  full-diff.pdf (when the package contains its prepared comparison PDF)
+
+The JSON command result gives absolute artifact paths and summary counts.
+The HTML contains its text and visual images without a server; keep the folder
+intact to retain its links to the complete reports. Send digest.pdf alone for
+ordinary reading. Sharing this folder or a .reportlens package discloses both
+complete original reports, including unchanged pages.
+
+To compare and monitor committed report versions:
   reportlens gui --config /absolute/path/reportlens.json
 
-Use absolute paths from an AI's working directory. By default, CLI output goes
-into .reportlens in the current directory; pass --output for another location.
-Double-click sessions instead use your per-user ReportLens application-data
-folder. Existing packages and source reports are read without modifying them.
+Use absolute paths from an AI's working directory. Default CLI output goes into
+.reportlens in the current directory; pass --output for another location.
+Repository configurations use their output_directory instead. Double-click
+sessions use your per-user ReportLens application-data folder. Existing packages
+and source reports are read without modifying them. Monitoring follows local
+commits while the process runs; it does not watch uncommitted edits or fetch GitHub.
 
+Additional tools and known limits
+--------------------------------
 Git comparisons and monitoring require Git installed and available on PATH.
-Native LaTeX comparisons additionally require the report's TeX toolchain,
-latexdiff and Perl. These external tools are not bundled. Only run trusted report
-build commands. Monitor mode runs while the ReportLens process remains alive.
+Creating native LaTeX comparisons additionally requires the report's TeX toolchain,
+packages/fonts, latexdiff and Perl. These tools are not bundled or installed
+automatically. Only run trusted report build commands. Opening an already prepared
+native LaTeX PDF/package does not require those source-build tools.
+
+There is no OCR. Text extraction, page matching and visual detection are heuristic.
+Chinese report support is incomplete: unspaced Chinese may be matched as whole
+lines; Chinese-containing lines in merged/digest PDFs can remain source images
+instead of selectable inline text. Merged PDF labels can show boxes for Chinese
+filenames; use ASCII filenames such as before.pdf/after.pdf as a workaround.
+Digest PDF labels use Unicode escapes for unsupported characters, while HTML/JSON
+retain original labels. Installing a system Chinese font alone does not fix these
+PDF-output limits. Configured native XeLaTeX can produce Chinese inline differences,
+but fonts and wrapping need inspection; see the Chinese support audit below.
 
 These portable releases are not Windows publisher-signed, or Apple Developer ID
 signed/notarized. Operating systems may ask for approval before first launch.
@@ -48,16 +98,23 @@ this verified download; do not disable system-wide security protections. Windows
 may show SmartScreen; verify the release and SHA256SUMS.txt before approving.
 The bundled Mac executable has the ad-hoc signature required by Apple Silicon;
 this is not publisher verification. CI smoke tests do not simulate these desktop
-approval dialogs. Use the source installation if your device policy blocks
-unsigned programs.
+approval dialogs. Use the source installation if your device policy allows it
+but blocks unsigned portable programs.
 
-Download the asset matching your CPU: macos-arm64 (Apple Silicon), macos-x64
-(Intel), windows-x64 (64-bit Windows). CI validates Mac on macOS 15 and Windows
-on Windows Server 2022; other OS releases and physical desktops are not covered
-by that CI evidence. Linux uses the Python source installation in the README.
+Choose the asset matching your CPU: macos-arm64 (Apple silicon), macos-x64 (Intel),
+windows-x64 (64-bit Windows). Release CI gates publication on source tests and
+extracted-binary smoke checks, with portable checks configured for macOS 15 and
+Windows Server 2022. Review the release's Actions result for completed evidence;
+other OS versions and physical desktop approval dialogs are outside that gate.
+Linux uses the Python 3.11+ source installation described in the usage guide.
 
-Full documentation, AI workflow, dependencies and limitations:
-https://github.com/J030104/Report-Lens
+Human guides (English / Traditional Chinese):
+https://github.com/J030104/Report-Lens/blob/v0.3.0/docs/USAGE.md
+https://github.com/J030104/Report-Lens/blob/v0.3.0/docs/USAGE.zh-TW.md
+AI workflow:
+https://github.com/J030104/Report-Lens/blob/v0.3.0/docs/AI_WORKFLOW.md
+Chinese report checks and limits:
+https://github.com/J030104/Report-Lens/blob/v0.3.0/docs/CHINESE_SUPPORT.md
 
 LICENSE covers ReportLens. licenses/ and THIRD_PARTY_NOTICES.txt contain the
 bundled runtime and library notices. BUILD_INFO.json records the build versions.
