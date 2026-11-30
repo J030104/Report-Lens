@@ -2,7 +2,13 @@
 
 ![ReportLens — your AI writes, you see what changed](docs/reportlens-hero.png)
 
-**Keep every report revision in view while you work with AI.**
+**See what changed in your report while you work with AI.**
+
+Code review makes inline edits easy to inspect. A typical report build produces
+a new PDF without a readable record of its changes, leaving you to work out what
+was edited. ReportLens brings inline text changes and complete before/after
+diagrams and tables into a readable comparison, so you can review the AI's work
+as the report evolves.
 
 Your coding assistant creates comparisons; you review **Before · After · Diff**
 in a local browser. Select **Read inline diff** to read the prepared PDF with

@@ -1,3 +1,5 @@
+Code review makes inline edits easy to inspect. A typical report build produces a new PDF without a readable record of its changes, making it harder to check what was actually edited. ReportLens brings inline text changes and complete before/after diagrams and tables into a readable comparison, so a person can follow the AI's work as the report evolves.
+
 ReportLens lets an AI compare report revisions while a person reviews Before / After / Diff in a local browser. Use its CLI from an AI writing workflow, or open a shared `.reportlens` package. Choose **Read inline diff** for a complete
 report with red removals and green additions together; Before/After stays available.
 
