@@ -8,7 +8,28 @@ python packaging/build.py --platform macos-arm64
 python packaging/smoke.py dist/ReportLens-0.2.0-macos-arm64.tar.gz
 ```
 
-Use `macos-x64` on Intel Mac or `windows-x64` on x64 Windows. This is an onedir
+Use `macos-x64` on Intel Mac or `windows-x64` on x64 Windows.
+On Intel Mac, build the current `cryptography` dependency with static OpenSSL
+before installing the rest of the runtime (a C/Rust compiler and Homebrew
+`openssl@3` are build-host requirements only):
+
+```sh
+export REPORTLENS_STATIC_OPENSSL_PREFIX="$(brew --prefix openssl@3)"
+OPENSSL_STATIC=1 OPENSSL_DIR="$REPORTLENS_STATIC_OPENSSL_PREFIX" python -m pip install --no-cache-dir --force-reinstall --no-binary cryptography cryptography
+```
+
+The macOS packaging preflight checks `otool -L` and rejects a cryptography binding
+that dynamically links `libssl` or `libcrypto`. Otherwise PyInstaller can combine
+Python's older OpenSSL library and a newer source-built cryptography binding under
+the same dylib filename, producing an import failure in the extracted executable.
+This static build follows [cryptography's official macOS instructions](https://cryptography.io/en/latest/installation/#building-cryptography-on-macos)
+and retains the current dependency version. It does not require OpenSSL on an
+end user's computer. Keep `REPORTLENS_STATIC_OPENSSL_PREFIX` set for the build:
+its `LICENSE.txt` and any `NOTICE*` files are copied to `licenses/OpenSSL-static`,
+and its OpenSSL version and notice paths are recorded in `BUILD_INFO.json`.
+The Intel archive smoke checks these files are present.
+
+This is an onedir
 PyInstaller bundle, not a Python-free source ZIP. `dist/` receives the archive;
 `build/portable/` retains the corresponding folder for inspection. Mac tarballs
 preserve the executable permissions and symlinks required by PyInstaller. Always

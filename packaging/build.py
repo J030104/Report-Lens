@@ -2,6 +2,7 @@
 import argparse
 from importlib import metadata
 import json
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -13,7 +14,41 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def collect_notices(destination):
+def check_crypto_linkage():
+    """Do not let PyInstaller merge incompatible same-named OpenSSL dylibs."""
+    if sys.platform != "darwin":
+        return
+    from cryptography.hazmat.bindings import _rust
+    linkage = subprocess.run(["otool", "-L", _rust.__file__], text=True,
+                             capture_output=True, check=True).stdout
+    if any("libssl" in line or "libcrypto" in line for line in linkage.splitlines()[1:]):
+        raise RuntimeError(
+            "Portable macOS builds require cryptography with static OpenSSL. "
+            "Reinstall with OPENSSL_STATIC=1 and pip --no-cache-dir --force-reinstall "
+            "--no-binary cryptography cryptography, then rebuild. "
+            "See packaging/README.md for the Intel Mac build command.")
+    print("Verified cryptography does not dynamically depend on libssl/libcrypto", flush=True)
+
+
+def collect_static_openssl_notices(destination, prefix):
+    """Retain the license supplied by the actual static build's OpenSSL provider."""
+    source = Path(prefix)
+    license_file = source / "LICENSE.txt"
+    if not license_file.is_file():
+        raise RuntimeError("Static OpenSSL provider has no LICENSE.txt; refusing an incomplete distribution")
+    target = destination / "licenses" / "OpenSSL-static"
+    target.mkdir(parents=True)
+    files = [license_file, *sorted(path for path in source.glob("NOTICE*") if path.is_file())]
+    copied = []
+    for file in files:
+        shutil.copyfile(file, target / file.name)
+        copied.append((target / file.name).relative_to(destination).as_posix())
+    version = subprocess.run([str(source / "bin" / "openssl"), "version"], check=True,
+                             text=True, capture_output=True).stdout.strip()
+    return {"version": version, "license_files": copied}
+
+
+def collect_notices(destination, openssl_prefix=None):
     license_root = destination / "licenses"
     license_root.mkdir()
     shutil.copytree(ROOT / "packaging" / "licenses", license_root / "Python-incorporated-software")
@@ -21,6 +56,11 @@ def collect_notices(destination):
                "These copies retain the license texts supplied with the installed",
                "runtime, dependencies and build tools. Some build-only tools are",
                "listed for provenance and are not part of the executable.", ""]
+    native_dependencies = {}
+    if openssl_prefix:
+        openssl = collect_static_openssl_notices(destination, openssl_prefix)
+        native_dependencies["OpenSSL-static"] = openssl
+        notices += [openssl["version"], *[f"  {path}" for path in openssl["license_files"]], ""]
     versions = {}
     for dist in sorted(metadata.distributions(), key=lambda item: item.metadata["Name"].lower()):
         name = dist.metadata["Name"]
@@ -57,7 +97,7 @@ def collect_notices(destination):
                 "PDFium's license and third-party notices are included under licenses/pypdfium2/",
                 "and/or inside _internal/pypdfium2_raw, as provided by the installed wheel."]
     (destination / "THIRD_PARTY_NOTICES.txt").write_text("\n".join(notices) + "\n", encoding="utf-8")
-    return versions
+    return versions, native_dependencies
 
 
 def main():
@@ -68,6 +108,10 @@ def main():
     arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "amd64": "x64"}.get(platform.machine().lower())
     if args.platform != f"{actual}-{arch}":
         parser.error(f"Native build required: requested {args.platform}, running {actual}-{arch}")
+    openssl_prefix = os.environ.get("REPORTLENS_STATIC_OPENSSL_PREFIX")
+    if args.platform == "macos-x64" and not openssl_prefix:
+        parser.error("Set REPORTLENS_STATIC_OPENSSL_PREFIX to the OpenSSL prefix used for the Intel static cryptography build.")
+    check_crypto_linkage()
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     name = f"ReportLens-{version}-{args.platform}"
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
@@ -90,12 +134,12 @@ def main():
     shutil.copyfile(ROOT / "packaging" / launcher_name, launcher)
     if sys.platform == "darwin":
         launcher.chmod(0o755)
-    dependencies = collect_notices(staging)
+    dependencies, native_dependencies = collect_notices(staging, openssl_prefix)
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True, check=True).stdout.strip()
     dirty = bool(subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, text=True, capture_output=True, check=True).stdout)
     (staging / "BUILD_INFO.json").write_text(json.dumps({"version": version, "platform": args.platform,
         "python": platform.python_version(), "build_os": platform.platform(), "commit": commit,
-        "working_tree_dirty": dirty,
+        "working_tree_dirty": dirty, "native_dependencies": native_dependencies,
         "dependencies": dependencies}, indent=2) + "\n", encoding="utf-8")
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)

@@ -22,6 +22,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Build current cryptography with static OpenSSL on Intel Mac
+        if: matrix.platform == 'macos-x64'
+        shell: bash
+        run: |
+          openssl_prefix=$(brew --prefix openssl@3)
+          test -f "$openssl_prefix/lib/libssl.a"
+          test -f "$openssl_prefix/lib/libcrypto.a"
+          OPENSSL_STATIC=1 OPENSSL_DIR="$openssl_prefix" python -m pip install --no-cache-dir --force-reinstall --no-binary cryptography cryptography
+          echo "REPORTLENS_STATIC_OPENSSL_PREFIX=$openssl_prefix" >> "$GITHUB_ENV"
       - name: Install runtime and bundler
         run: python -m pip install . pyinstaller==6.22.3
       - name: Verify dependencies

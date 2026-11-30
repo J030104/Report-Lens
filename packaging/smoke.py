@@ -162,6 +162,12 @@ def main():
         require(list((bundle / "licenses").rglob("pdfium.txt")), "PDFium third-party notices missing")
         require((bundle / "THIRD_PARTY_NOTICES.txt").is_file(), "Third-party notices missing")
         require((bundle / "BUILD_INFO.json").is_file(), "Build provenance missing")
+        build_info = json.loads((bundle / "BUILD_INFO.json").read_text())
+        if build_info["platform"] == "macos-x64":
+            openssl = build_info.get("native_dependencies", {}).get("OpenSSL-static", {})
+            require(openssl.get("version") and openssl.get("license_files"), "Static OpenSSL provenance missing")
+            require((bundle / "licenses" / "OpenSSL-static" / "LICENSE.txt").is_file(), "Static OpenSSL license missing")
+            require(all((bundle / path).is_file() for path in openssl["license_files"]), "Static OpenSSL notices incomplete")
         launcher = bundle / ("Start-ReportLens.cmd" if sys.platform == "win32" else "Start-ReportLens.command")
         require(launcher.is_file(), "Double-click launcher missing")
         if sys.platform == "darwin":
