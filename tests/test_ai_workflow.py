@@ -10,6 +10,8 @@ import threading
 import time
 import unittest
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
+from urllib.request import build_opener, ProxyHandler
 
 from reportlens.present import present_package
 from reportlens.server import make_server, serve
@@ -92,7 +94,12 @@ class AIWorkflowTests(unittest.TestCase):
                             if ready:
                                 break
                             time.sleep(0.02)
-                        self.assertTrue(ready, "GUI did not write its session file")
+                        if not ready:
+                            if process.poll() is None:
+                                process.kill()
+                            stdout, stderr = process.communicate(timeout=10)
+                            self.fail(f"GUI did not write its session file; exit={process.returncode}; "
+                                      f"stdout={stdout!r}; stderr={stderr!r}")
                         self.assertEqual(session.stat().st_mode & 0o777, 0o600)
                         process.terminate()
                         stdout, stderr = process.communicate(timeout=10)
@@ -157,3 +164,29 @@ class AIWorkflowTests(unittest.TestCase):
                     with patch("reportlens.present.build_opener", return_value=opener):
                         with self.assertRaisesRegex(RuntimeError, "changed concurrently"):
                             present_package(DEMO, session, 10)
+
+    def test_loopback_server_works_without_reverse_dns(self):
+        with TemporaryDirectory() as folder:
+            service = Service(Path(folder) / "viewer")
+            # Even an unavailable resolver must not delay or prevent a numeric
+            # loopback listener from starting or serving authenticated requests.
+            with patch("socket.getfqdn", side_effect=AssertionError("Unexpected FQDN lookup")), \
+                    patch("socket.gethostbyaddr", side_effect=AssertionError("Unexpected reverse DNS")):
+                server = make_server(service)
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                opener = build_opener(ProxyHandler({}))
+                try:
+                    self.assertEqual(server.server_address[0], "127.0.0.1")
+                    self.assertEqual(server.server_name, "127.0.0.1")
+                    with opener.open(server.url.replace("/?", "/api/status?"), timeout=2) as response:
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(json.load(response)["generation"], 0)
+                    with self.assertRaises(HTTPError) as rejected:
+                        opener.open(f"http://127.0.0.1:{server.server_port}/api/status", timeout=2)
+                    self.assertEqual(rejected.exception.code, 403)
+                finally:
+                    service.stop.set()
+                    server.shutdown()
+                    server.server_close()
+                    thread.join()

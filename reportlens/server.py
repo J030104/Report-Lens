@@ -1,6 +1,7 @@
 """Loopback-only GUI. Capability token, host checks and no external resources."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qs, urlparse
 import hmac
 import json
@@ -13,6 +14,15 @@ import uuid
 import webbrowser
 
 from .package import MAX_PACKAGE, save_package
+
+
+class LoopbackHTTPServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer resolves a display hostname through reverse DNS. This
+        # numeric loopback-only listener needs no name lookup, which can block
+        # startup on hosts with slow or unavailable resolver configuration.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def make_server(service, port=0):
@@ -139,7 +149,7 @@ def make_server(service, port=0):
             except Exception as error:
                 self.respond({"error": str(error)}, status=400)
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = LoopbackHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
     server.url = f"http://127.0.0.1:{server.server_port}/?token={token}"
     return server
