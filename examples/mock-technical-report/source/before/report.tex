@@ -1,0 +1,502 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=23mm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,float,xcolor,tikz,fancyhdr,hyperref}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{accent}{HTML}{176B78}
+\definecolor{pale}{HTML}{EAF3F4}
+\hypersetup{hidelinks,pdftitle={Edge Sensor Recorder: Synthetic Engineering Evaluation},pdfauthor={ReportLens public example}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Edge Sensor Recorder}
+\fancyhead[R]{\small Synthetic engineering evaluation}
+\fancyfoot[C]{\small\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.65em}
+\setlength{\emergencystretch}{1em}
+\setlength{\tabcolsep}{7pt}
+\renewcommand{\arraystretch}{1.2}
+\newcommand{\nextpage}[1]{\clearpage\section{#1}}
+\newcommand{\finding}[1]{\begin{quote}\small\textbf{Assessment.} #1\end{quote}}
+\begin{document}
+\section{Executive assessment}
+{\large\color{accent} A bounded recorder for an eight-channel edge instrument}
+
+This report evaluates an invented recorder that acquires eight scalar sensor
+channels, assembles fixed-length records, and writes them to local storage. Its
+purpose is to make the relationship between data rate, buffering, service policy,
+and reviewable evidence explicit. Every device, observation, and result in this
+report is synthetic. No customer data or hardware measurements are used.
+
+The workload is fixed at eight 16-bit samples per frame and 100 frames per second
+at the highest operating point. A 16-byte header and 16-byte sample payload produce
+a 32-byte frame. The resulting raw stream is 3,200 bytes per second, or 11.52 MB
+per hour in decimal units. The on-disk format and channel count do not change
+between the two evaluated designs.
+
+The assessed design uses a 16-KiB ring buffer and a periodically polled writer.
+It can absorb 5.12 seconds of writer unavailability when initially empty.
+The stipulated synthetic 95th-percentile latency at 100 Hz is 28 ms, against
+a planning threshold of 30 ms. These values describe this example; they are
+not a reliability claim for a deployed instrument.
+
+\begin{table}[H]\centering
+\caption{Assessment at the highest operating point}
+\begin{tabular}{@{}lr@{}}\toprule
+Quantity & Value\\\midrule
+Active channels & 8\\
+Sample rate per channel & 100 Hz\\
+Encoded frame size & 32 B\\
+Raw data rate & 3,200 B/s\\
+Ring capacity & 16 KiB\\
+Empty-ring stall capacity & 5.12 s\\
+Synthetic p95 latency & 28 ms\\\bottomrule
+\end{tabular}\end{table}
+
+The design separates acquisition from storage progress. A slow write must not
+extend the sampling callback, and a rejected frame must leave an explicit reason
+counter. The practical decision is to proceed with short bench runs only. The next evidence must come from
+a bounded bench run with traceable input, a controlled storage stall, and an
+independent count of emitted and recovered frames.
+
+\finding{The numerical workload is internally consistent. The proposed behavior
+still needs real timing, power-loss, and device-storage verification.}
+
+\nextpage{Workload and record contract}
+The recorder treats one simultaneous observation of all channels as a frame.
+A channel value occupies two bytes, so the payload length is determined by the
+configured channel count rather than by a variable-length field. The example
+uses unsigned integer samples; calibration and physical units belong to the
+analysis application, not to this storage contract.
+
+\begin{align*}
+P &= 8\ \text{channels}\times2\ \text{B/channel}=16\ \text{B},\\
+F &= H+P=16+16=32\ \text{B/frame},\\
+R &= Ff_s=32\times100=3{,}200\ \text{B/s},\\
+V_{1h} &= R\times3{,}600=11{,}520{,}000\ \text{B}=11.52\ \text{MB}.
+\end{align*}
+Here MB means $10^6$ bytes; KiB means $2^{10}$ bytes. Filesystem metadata and
+allocation slack are excluded from the raw-stream volume. No compression is
+assumed, and a storage batch introduces no additional bytes into the record.
+
+\begin{table}[H]\centering
+\caption{Synthetic fixed-length record layout}
+\begin{tabular}{@{}lrl@{}}\toprule
+Component & Bytes & Interpretation\\\midrule
+Sequence counter & 4 & Increments once per emitted frame\\
+Acquisition timestamp & 8 & Monotonic source time\\
+CRC-16 field & 2 & Check value already present in both designs\\
+Status flags & 2 & Synthetic acquisition status\\\midrule
+Header subtotal & 16 & Fixed header length\\
+Eight sample values & 16 & Eight unsigned two-byte values\\\midrule
+Complete frame & 32 & Header plus sample payload\\\bottomrule
+\end{tabular}\end{table}
+
+The CRC field exists in both designs and therefore does not change the frame
+size when admission checking is enabled. CRC generation occurs during frame
+assembly. Checking the received or staged frame is a separate operation. CRC is
+an accidental-corruption check, not an authentication mechanism.
+
+A consumer first checks that a file length is a multiple of 32, then evaluates
+sequence continuity and the stored CRC. A short trailing record is incomplete;
+it must not be interpreted as a valid sample or padded with invented values.
+The contract intentionally contains no device-specific protocol details.
+
+\nextpage{Architecture and ownership}
+The acquisition task owns the sampling clock and frame assembly. It publishes
+complete immutable frames to a bounded single-producer queue. A separate writer
+owns the storage handle and the next append position. Neither task reaches into
+the other task's partially completed record, and no storage call occurs inside
+the acquisition callback.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[x=1cm,y=1cm,>=Latex,
+ box/.style={draw=accent,fill=pale,rounded corners=2pt,align=center,
+ minimum width=4.2cm,minimum height=0.95cm,font=\small}]
+\node[box] (sample) at (0,0) {Acquire eight samples};
+\node[box] (assemble) at (0,-1.55) {Assemble 32-byte frame};
+\node[box] (check) at (0,-3.1) {Length check};
+\node[box] (queue) at (6,-3.1) {Publish to bounded ring};
+\node[box] (writer) at (6,-1.55) {Writer owns append order};
+\node[box] (file) at (6,0) {Append-only record file};
+\node[draw=accent,dashed,align=center,font=\small,minimum width=4.2cm,
+ minimum height=0.9cm] (reject) at (0,-4.65) {Reject and count reason};
+\draw[->,thick] (sample)--(assemble);
+\draw[->,thick] (assemble)--(check);
+\draw[->,thick] (check)--node[above,font=\small]{accepted}(queue);
+\draw[->,thick] (queue)--(writer);
+\draw[->,thick] (writer)--(file);
+\draw[->,thick] (check)--node[right,font=\small]{invalid}(reject);
+\end{tikzpicture}
+\caption{Complete acquisition-to-storage flow. Node positions and connections
+are fixed so the changed validation stage can be compared in context.}
+\label{fig:flow}\end{figure}
+
+The admission stage checks the fixed frame length before publication. The stored CRC-16 field is available for offline file verification, but this design does not verify it again at queue admission. Valid frames retain their original acquisition timestamp.
+
+Ownership is more important than the choice of queue container. The producer
+must complete the bytes before publishing a slot; the consumer must finish
+reading a slot before returning it. A queue-full outcome is a visible admission
+failure, not permission to overwrite unread data. Counters are sampled by a
+non-critical diagnostics task so that reporting cannot block acquisition.
+
+Figure~\ref{fig:flow} is a complete technical diagram: the unchanged sampling,
+assembly, queue, writer, file, and rejection paths remain visible. The validation
+stage is the only changed node. This keeps the architectural change distinguishable
+from a diagram-layout change.
+
+\nextpage{Scheduling and latency accounting}
+At 100 Hz, the acquisition period is 10 ms. The producer performs a bounded
+sequence of sampling, assembly, validation, and queue publication. Storage
+completion is deliberately absent from that sequence. A slow filesystem call
+can delay the writer, but it must not turn a producer callback into a blocking
+storage operation.
+
+The baseline writer is periodically polled for pending frames. Each dispatch drains complete frames while respecting a bounded work budget, then yields to acquisition and other system work. A separate health timer checks progress; polling delay remains part of queue residence.
+
+\begin{table}[H]\centering
+\caption{Illustrative producer cost budget at 100 Hz}
+\begin{tabular}{@{}lr@{}}\toprule
+Operation & Budget per frame (ms)\\\midrule
+Read eight channel values & 0.10\\
+Assemble header, payload and stored CRC & 0.08\\
+Admission CRC verification & 0.00\\
+Publish or reject the complete frame & 0.04\\\midrule
+Total producer work & 0.22\\\bottomrule
+\end{tabular}\end{table}
+
+The illustrative producer utilization is
+\[
+U_p=\frac{0.22\ \text{ms}}{10\ \text{ms}}\times100\%=2.2\%.
+\]
+These are planning budgets, not measured execution times. The analysis excludes
+interrupt entry, clock drift, operating-system scheduling overhead, and cache
+miss variation. A real implementation must measure those effects rather than
+subtracting them from a convenient remaining budget.
+
+End-to-end latency starts at acquisition and ends when the writer reports that
+the corresponding write has completed. It includes queue residence and writer
+service; it is not the producer execution cost. A 0.25-ms producer budget would
+therefore not establish a 0.25-ms recording latency, nor would it prove durable
+storage after a power interruption.
+
+The percentile table later in the report uses stipulated synthetic values to
+exercise this distinction. The changed writer policy and larger buffer are a
+combined design revision. The table does not isolate the causal contribution of
+buffer size, and it must not be cited as proof that memory alone improves latency.
+
+\nextpage{Buffer capacity and stall envelope}
+A ring buffer is a finite time reserve. Its useful capacity must be stated in
+complete frames as well as bytes, because a partial final slot cannot hold a
+record. This design allocates 16 KiB and uses only whole 32-byte slots.
+The calculation below assumes that the ring is empty immediately before a
+storage stall and that acquisition continues at the maximum 100-Hz rate.
+
+\begin{align*}
+C &= 16\times1{,}024=16,384\ \text{B},\\
+N &= \left\lfloor\frac{C}{32}\right\rfloor=512\ \text{frames},\\
+T_{\mathrm{empty}} &= \frac{C}{R}=\frac{16,384}{3{,}200}=5.12\ \text{s}.
+\end{align*}
+
+For an initial occupancy of $q$ frames, the remaining reserve is
+\[
+T_{\mathrm{remaining}}=\frac{(N-q)\times32}{3{,}200}\ \text{s}.
+\]
+This expression is a capacity bound, not an assurance that every stall shorter
+than the bound will be harmless. It assumes the stated rate, complete slots,
+correct admission ordering, and no additional producer. It also assumes the
+writer can eventually drain the accumulated backlog faster than new frames
+arrive.
+
+\begin{table}[H]\centering
+\caption{Empty-ring storage-stall demand}
+\begin{tabular}{@{}rrrr@{}}\toprule
+Stall (s) & Arriving frames & Required bytes & Fits this ring?\\\midrule
+3 & 300 & 9,600 & Yes\\
+8 & 800 & 25,600 & No\\
+18 & 1,800 & 57,600 & No\\\bottomrule
+\end{tabular}\end{table}
+
+When full, the ring rejects the newest arriving frame and increments the
+queue-full counter. It preserves the already admitted sequence rather than
+silently overwriting old data. A rejection appears as a sequence gap if a later frame is stored successfully.
+Tail rejections require the final emitted counter or retained diagnostics.
+The diagnostics distinguish queue-full from invalid-frame rejection.
+
+\finding{A 16-KiB allocation provides 5.12 seconds from an empty ring.
+A populated ring provides less. The design must report occupancy if an operator
+is expected to interpret remaining headroom.}
+
+\nextpage{Persistence and file interpretation}
+The file is a sequence of the same fixed 32-byte frames described by the record
+contract. The writer may combine 32 frames into a 1,024-byte I/O request, but
+batching adds no per-batch header and does not change the raw data-rate equation.
+The queue retains ownership until the writer has copied or completed the entire
+batch according to the implementation's explicit buffer-lifetime contract.
+
+Three events must remain distinct: publication to the queue, completion of a
+write call, and durable commitment to storage. This report's latency fixture
+ends at write-call completion. It makes no statement about the storage device's
+volatile cache or its behavior under sudden power loss. A future durability
+claim needs a controlled interruption test and a recovery oracle.
+
+\begin{table}[H]\centering
+\caption{Reader decisions for stored data}
+\begin{tabular}{@{}p{4.2cm}p{9.6cm}@{}}\toprule
+Observed condition & Reader behavior\\\midrule
+Complete frame with valid CRC & Accept it and check sequence continuity.\\
+Complete frame with invalid CRC & Reject it and retain its file position in the diagnostic.\\
+Sequence gap between valid frames & Report missing frame identifiers; do not fabricate samples.\\
+Short trailing record & Mark the tail incomplete and exclude it from analysis.\\
+Unexpected file length change & Stop interpretation until file ownership is resolved.\\\bottomrule
+\end{tabular}\end{table}
+
+The reader does not repair an invalid frame by copying the previous value. That
+would convert a detectable recording fault into plausible but invented data.
+Likewise, a missing sequence counter must not be described as a timing pause
+unless an independent timestamp establishes that interpretation.
+
+File rotation is a storage-management choice outside the acquisition schedule.
+A new file starts on a complete frame boundary, and the first record retains its
+source sequence counter. Session metadata may record the configuration and clock
+origin in a separate sidecar; that sidecar is not part of the 11.52-MB-per-hour
+raw stream and does not alter the fixed record length.
+
+The essential acceptance test is byte-level replay of an independently known
+frame sequence. A visually plausible chart is insufficient: every accepted
+record must retain its original samples, counter, timestamp, and check field.
+
+\nextpage{Fault handling and recovery}
+Fault handling preserves the distinction between rejected input and accepted
+work that has not yet reached the file. A frame that fails this design's admission checks is rejected before queue
+publication. A full queue rejects a new frame without changing admitted slots.
+A writer error leaves its outstanding batch in an explicit unresolved state
+until the storage owner chooses a documented retry or stop action.
+
+\begin{table}[H]\centering
+\caption{Required visible outcomes}
+\begin{tabular}{@{}p{3.6cm}p{5.1cm}p{4.8cm}@{}}\toprule
+Trigger & Immediate outcome & Evidence to retain\\\midrule
+Failed admission check & Reject before publication & Reason and source counter\\
+Queue full & Reject the newest frame & Occupancy and rejection count\\
+Writer timeout & Mark progress uncertain & Batch range and elapsed time\\
+Short write & Keep incomplete state & Requested and completed bytes\\
+Operator stop & Stop new admission & Final admitted frame counter\\\bottomrule
+\end{tabular}\end{table}
+
+The baseline operating note assumes that an operator restarts the recorder after every writer timeout and treats the next successful append as sufficient recovery evidence. This assumption is retained here for explicit review rather than presented as a verified property.
+
+A retry must not duplicate a batch that was already written. The writer therefore
+tracks the intended file position and completed byte count. The analysis here
+does not claim a complete transactional filesystem design; it identifies the
+state that a future implementation and test oracle must make observable.
+
+Stopping acquisition and draining storage are separate operations. The stop
+request first closes admission, then waits for an explicitly bounded drain or
+records that work remains unresolved. Terminating a process is not equivalent
+to proving that its last accepted frame reached durable storage.
+
+Recovery evidence should preserve the original failure and the later healthy
+state as separate observations. A successful subsequent append does not explain
+why an earlier operation timed out, and a zero error counter after a restart
+would erase useful evidence rather than establish that nothing failed.
+
+\nextpage{Verification design and evidence boundaries}
+The verification plan uses deterministic synthetic frames and separately
+controlled writer behavior. Each frame's eight sample values are derived from
+its sequence counter, allowing a reader to identify reordered, duplicated, or
+altered payloads without relying on visual plots. Clock readings are checked for
+monotonicity, but this fixture does not calibrate a physical clock.
+
+\begin{table}[H]\centering
+\caption{Planned acceptance cases and independent oracles}
+\begin{tabular}{@{}p{3.5cm}p{5.3cm}p{4.7cm}@{}}\toprule
+Case & Controlled input & Acceptance oracle\\\midrule
+Normal recording & Known increasing frame sequence & Exact decoded frame equality\\
+Queue boundary & One frame beyond available slots & One explicit rejection; no overwrite\\
+Writer stall & Pause service for a known duration & Capacity equation and retained sequence\\
+Partial write & Report a short completed length & No falsely completed batch\\
+Stop while busy & Close admission during a backlog & Final admitted counter remains known\\\bottomrule
+\end{tabular}\end{table}
+
+
+
+For a future latency measurement, collect at least 1,000 observations at each
+operating point and preserve the raw timestamp pairs. The nearest-rank p95 is
+the observation at sorted position $\lceil0.95n\rceil$, which is position 950
+when $n=1{,}000$. A percentile must identify its start and end events and must not
+mix successful writes with rejected frames.
+
+The next page contains stipulated synthetic percentile values, not measurements
+from those planned trials. The storage-stall table is instead an exact result
+of the stated frame-capacity arithmetic. Keeping these two kinds of evidence
+separate prevents an attractive graph from implying an experiment that did not
+occur.
+
+No hardware was connected, no physical serial link was exercised, and no device
+firmware was executed to create this report. Passing a document-generation or
+comparison test establishes that the example is reviewable; it does not qualify
+the invented recorder for deployment.
+
+\nextpage{Synthetic latency results}
+The three operating points use the same eight-channel record format and the
+same latency definition. The values below are explicit synthetic inputs for
+this evaluation, chosen to make a reviewable design revision visible. They are
+not raw measurements, confidence intervals, or estimates derived from the
+producer execution budget.
+
+\begin{table}[H]\centering
+\caption{Stipulated end-to-end p95 latency}
+\begin{tabular}{@{}rrr@{}}\toprule
+Rate (Hz) & Raw stream (B/s) & p95 latency (ms)\\\midrule
+25 & 800 & 12\\
+50 & 1,600 & 20\\
+100 & 3,200 & 28\\\bottomrule
+\end{tabular}\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[x=1.35cm,y=0.95cm]
+\draw[->] (0,0)--(6.2,0) node[right,font=\small]{Rate};
+\draw[->] (0,0)--(0,4.45) node[above,font=\small]{p95 (ms)};
+\foreach \y/\label in {0/0,1/8,2/16,3/24,4/32}{
+\draw[gray!25] (0,\y)--(6,\y);
+\node[left,font=\small] at (0,\y){\label};}
+\foreach \x/\label in {1/25 Hz,3/50 Hz,5/100 Hz}{
+\draw (\x,0.06)--(\x,-0.06);
+\node[below,font=\small] at (\x,-0.08){\label};}
+\draw[accent,very thick] plot coordinates {(1,1.5) (3,2.5) (5,3.5)};
+\foreach \point in {(1,1.5),(3,2.5),(5,3.5)}{\fill[accent] \point circle (2.4pt);}
+\node[anchor=west,font=\small,text=accent] at (0.7,4.15){Synthetic p95 latency};
+\end{tikzpicture}
+\caption{Complete latency chart with fixed 0--32 ms vertical scale and fixed
+operating-point positions. Categories are equally spaced; no axis is rescaled.}
+\label{fig:latency}\end{figure}
+
+At 100 Hz the stipulated p95 is 28 ms against the 30-ms planning threshold.
+The lower-rate points are 12 ms and 20 ms. The table and Figure~\ref{fig:latency}
+use the same three values; differences must not be manufactured by changing axis
+limits, omitting a category, or moving only the updated part of the figure.
+
+A p95 threshold says nothing about the longest observed delay, rejected-frame
+rate, or durable-write behavior. The eventual bench evaluation must report those
+quantities separately and retain the full latency distribution.
+
+\nextpage{Deterministic storage-stall results}
+This analysis pauses the writer while allowing acquisition to continue. The
+ring starts empty, the input rate remains exactly 100 Hz, and no producer other
+than the eight-channel recorder publishes frames. Each arriving record occupies
+one complete 32-byte slot. These assumptions make the expected result an exact
+capacity calculation rather than a statistical performance claim.
+
+With $N=512$ slots and a stall of $t$ seconds, this fixture uses integer frame
+counts $A=100t$. The number admitted is $\min(A,N)$ and the number rejected is
+\[
+D=\max(0,A-N).
+\]
+A rejection corresponds to the explicit drop-newest rule described earlier.
+The calculation does not model recovery speed after service resumes.
+
+\begin{table}[H]\centering
+\caption{Complete stall outcome table for a 16-KiB ring}
+\begin{tabular}{@{}rrrrr@{}}\toprule
+Stall (s) & Arrivals & Admitted & Rejected & Peak occupancy\\\midrule
+3 & 300 & 300 & 0 & 300\\
+8 & 800 & 512 & 288 & 512\\
+18 & 1,800 & 512 & 1,288 & 512\\\bottomrule
+\end{tabular}\end{table}
+
+Only the 3-second stall fits within the 512-frame ring. The 8-second case rejects 288 frames and the 18-second case rejects 1,288 frames. Both failures are expected consequences of the capacity bound, not unexplained corruption.
+
+The rejection counter and file sequence gaps answer different questions. The
+counter records admission decisions during the stall, while the later file
+shows only records that survived through writing. They should reconcile when all admitted work is drained and a later stored frame
+or retained final emitted counter establishes the end of the sequence. Otherwise,
+tail rejections may be absent from file gaps. Disagreement requires investigation
+of writing, stopping, or diagnostic retention.
+
+A larger ring postpones overload but cannot make an indefinitely blocked writer
+safe. At a sustained input rate of 3,200 B/s, every finite allocation eventually
+fills if the consumer never progresses. The correct product behavior is an
+explicit observable boundary, not an assertion that the chosen capacity prevents
+all data loss.
+
+\finding{The three table rows follow directly from the same frame size, input
+rate, and capacity used throughout this report. No hardware result is implied.}
+
+\nextpage{Limitations and qualification gaps}
+The report is an internally consistent synthetic example. The architectural
+requirements, arithmetic stall model, and stipulated latency fixture are useful
+for designing an experiment, but none is a substitute for measurements from a
+specific device, operating system, storage medium, or implementation build.
+
+\begin{table}[H]\centering
+\caption{Claims intentionally not established}
+\begin{tabular}{@{}p{4.1cm}p{9.7cm}@{}}\toprule
+Unestablished claim & Evidence required before making it\\\midrule
+Physical sampling accuracy & Calibrated reference input and a measured clock-error bound.\\
+Worst-case scheduling latency & Traceable execution traces under defined competing load.\\
+Power-loss durability & Controlled interruption and byte-level recovery inspection.\\
+Indefinite recording reliability & Long-duration operation with storage and counter-wrap coverage.\\
+Fault containment & Injected corruption, short writes, queue pressure, and stop races.\\
+Platform portability & A separately built and exercised second target environment.\\\bottomrule
+\end{tabular}\end{table}
+
+The analysis assumes fixed 32-byte frames and a single producer. Changing the
+number of channels, sample width, metadata contract, or input rate requires
+recomputing capacity. Variable-rate bursts also require an arrival-envelope
+model; dividing capacity by a nominal average rate would hide the very peak that
+can overflow the ring.
+
+CRC-16 does not establish authenticity, protection against intentional
+modification, or a universal residual-error bound. Those properties require a
+threat model and a specified code polynomial, coverage rule, and validation
+strategy. This example intentionally avoids presenting a checksum as security.
+
+The timing fixture has no raw sample distribution. It cannot support a
+confidence interval, a tail bound, or a claim of statistical significance. Its
+role is to keep a comparison pipeline honest about complete charts, matching
+tables, and unchanged axes while technical prose and numeric values evolve.
+
+The appropriate next step is a reproducible bench plan with a traceable input,
+versioned configuration, explicit pass criteria, and retained failures. Repeating
+a successful demonstration without preserving its limits would not close these
+gaps.
+
+\nextpage{Conclusions and next experiment}
+The evaluated recorder retains a simple contract: eight two-byte channel values
+and a 16-byte header form each 32-byte frame. At 100 Hz, that contract produces
+3,200 B/s and 11.52 MB of raw records per hour. The same record format supports
+the architecture, buffer calculation, file reader, and deterministic stall oracle.
+
+The assessed 16-KiB ring contains 512 complete frame slots and provides
+5.12 seconds of writer-stall capacity when empty. Its selected synthetic
+latency values are 12, 20, and 28 ms at 25, 50, and 100 Hz respectively.
+Those percentiles are stipulated fixture values; the producer budgets and exact
+stall calculations are different evidence and remain labeled accordingly.
+
+The baseline separates sampling from writing but retains limited stall headroom and a periodically polled writer. Admission relies on frame length while CRC is checked later by the reader. The assumption about restart-based recovery and the missing admission-corruption case remain important review targets before the experiment is broadened.
+
+The first real experiment should connect an independently checkable frame
+producer to the recorder, verify exact normal-case persistence, and then pause
+the writer for 3, 8, and 18 seconds. It should record occupancy, admission
+failures, stored sequence gaps, and recovery time. A second run should test
+corrupted input and a short write without resetting the diagnostic history.
+
+\begin{enumerate}
+\item Freeze the frame contract, timing definitions, and expected rejection rule.
+\item Build the selected implementation and retain its exact configuration.
+\item Execute the bounded cases with an independent reader as the oracle.
+\item Compare actual records and counters with the arithmetic expectations.
+\item Investigate mismatches before broadening duration, load, or platform scope.
+\end{enumerate}
+
+A useful review connects changed claims to their evidence while keeping the
+surrounding design visible. A complete chart must retain its axes and categories;
+a complete table must retain unchanged rows; and a deleted operating assumption
+must remain recognizable as a deletion rather than disappear from the discussion.
+This synthetic report is designed to make those review requirements testable.
+
+\finding{Recommendation: proceed with short bench runs only. The design is ready for the stated experiment,
+not for a claim of operational qualification.}
+
+\end{document}

@@ -1,0 +1,8 @@
+# Public synthetic demo artifacts only.
+!artifacts/*.pdf
+!artifacts/*.reportlens
+!digest/*.pdf
+
+# Local reproduction work is not a public example asset.
+/report-history/
+/regenerated/

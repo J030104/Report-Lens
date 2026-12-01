@@ -1,0 +1,8 @@
+{
+  "repository": "report-history",
+  "source": "report.tex",
+  "tracked_paths": ["*.tex"],
+  "build_command": ["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "{source}"],
+  "build_passes": 3,
+  "output_directory": "regenerated/comparison"
+}

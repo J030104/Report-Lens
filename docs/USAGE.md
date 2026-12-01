@@ -1,6 +1,6 @@
 # ReportLens usage guide
 
-[Home](../README.md) · [English](USAGE.md) | [繁體中文](USAGE.zh-TW.md)
+[Home](../README.en.md) · [English](USAGE.md) | [繁體中文](USAGE.zh-TW.md)
 
 Detailed setup, features and command examples follow. For a source installation,
 run commands from the Report-Lens checkout root. AI automation details are in the

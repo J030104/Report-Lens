@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="同一份虛構技術報告的四種 ReportLens 審閱成果：完整行內差異、只看本次變更、完整圖表對照，以及可分享的 PDF、離線 HTML 與比較包。">
+  <title>ReportLens — 四個寫作 AI 審閱情境</title>
+  <style>
+    :root { color-scheme: light; --ink:#16382e; --body:#334d44; --muted:#586d65; --green:#165e49; --pale:#e8f2ec; --border:#d4e0d9; --paper:#fff; --ground:#f3f6f3; --focus:#a45b08; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--ground); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif; line-height:1.6; }
+    a { color:var(--green); text-underline-offset:3px; }
+    button,select { font:inherit; }
+    button,a,select,summary { -webkit-tap-highlight-color:transparent; }
+    button { cursor:pointer; }
+    :focus-visible { outline:3px solid var(--focus); outline-offset:4px; }
+    [hidden] { display:none !important; }
+    .shell { width:min(1240px,calc(100% - 48px)); margin:auto; padding:26px 0 28px; }
+    .masthead { display:flex; justify-content:space-between; align-items:center; gap:20px; margin-bottom:18px; }
+    .brand { margin:0; font-weight:760; font-size:18px; letter-spacing:-.03em; }
+    .brand span { margin-left:10px; font-weight:500; font-size:12px; color:var(--muted); letter-spacing:.06em; }
+    .download-all { display:inline-flex; align-items:center; gap:8px; flex-shrink:0; border:1px solid var(--border); border-radius:9px; padding:8px 12px; background:var(--paper); color:var(--ink); font-size:13px; text-decoration:none; font-weight:650; }
+    .download-all:hover { border-color:var(--green); }
+    h1 { max-width:1000px; margin:0 0 8px; font-size:clamp(26px,3vw,37px); line-height:1.28; letter-spacing:-.045em; }
+    .intro { max-width:1010px; margin:0; color:var(--body); font-size:15px; }
+    .fixture { display:flex; flex-wrap:wrap; gap:7px 16px; margin:12px 0 19px; color:var(--muted); font-size:12px; }
+    .fixture strong { color:var(--green); font-weight:650; }
+    .tabs-scroll { overflow-x:auto; padding:4px 4px 9px; margin:0 -4px -1px; scrollbar-width:thin; }
+    .tabs { display:flex; gap:6px; min-width:650px; }
+    .tab { display:flex; align-items:center; justify-content:flex-start; gap:9px; flex:1 0 0; padding:12px 15px; border:1px solid var(--border); border-radius:11px; background:#edf2ed; color:var(--body); text-align:left; white-space:nowrap; font-size:14px; font-weight:650; }
+    .tab-num { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:7px; background:#dde7df; color:#466256; font-size:11px; font-variant-numeric:tabular-nums; }
+    .tab[aria-selected="true"] { background:var(--green); color:white; border-color:var(--green); }
+    .tab[aria-selected="true"] .tab-num { color:var(--green); background:#dceee3; }
+    .tab:hover:not([aria-selected="true"]) { background:#e0ebe2; }
+    .panel { background:var(--paper); border:1px solid var(--border); border-radius:15px; padding:22px; }
+    .panel-grid { display:grid; grid-template-columns:minmax(270px,.74fr) minmax(0,1.26fr); gap:26px; align-items:start; }
+    .story { min-width:0; }
+    .eyebrow { margin:0 0 9px; color:var(--green); font-size:11px; font-weight:750; letter-spacing:.09em; }
+    h2 { margin:0 0 13px; font-size:22px; line-height:1.35; letter-spacing:-.025em; }
+    .request-label { margin:0 0 5px; color:var(--muted); font-size:12px; }
+    blockquote { margin:0 0 17px; padding:12px 15px; border-left:3px solid #8db69e; border-radius:0 9px 9px 0; background:var(--pale); font-size:17px; font-weight:650; line-height:1.55; }
+    .facts { margin:0; }
+    .facts>div { margin-bottom:13px; }
+    .facts dt { margin:0 0 3px; color:var(--ink); font-size:12px; font-weight:750; }
+    .facts dd { margin:0; color:var(--body); font-size:13px; }
+    .facts code { font-size:11px; overflow-wrap:anywhere; }
+    .result-links { display:flex; gap:7px 13px; flex-wrap:wrap; }
+    .result-links a { font-weight:600; }
+    .small-note { margin:11px 0 0; font-size:12px; color:var(--muted); }
+    .preview { min-width:0; margin:0; }
+    .preview-bar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:9px; min-height:30px; margin-bottom:9px; }
+    .preview-label { color:var(--muted); font-size:12px; }
+    .pdf-link { font-size:12px; font-weight:700; white-space:nowrap; }
+    .preview-frame { display:flex; align-items:center; justify-content:center; width:100%; height:clamp(300px,53vh,530px); padding:11px; border:1px solid #dbe3de; border-radius:10px; background:#eef2ee; }
+    .preview-frame:hover { border-color:#7b9f8c; }
+    .preview-frame img { display:block; width:100%; height:100%; max-width:100%; object-fit:contain; object-position:center; background:#fff; }
+    figcaption { margin-top:8px; font-size:11px; color:var(--muted); line-height:1.5; }
+    .visual-picker { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--body); }
+    select { max-width:100%; border:1px solid #a9bbb0; border-radius:7px; background:#fff; color:var(--ink); font-size:12px; padding:4px 28px 4px 8px; }
+    .bottom { display:grid; grid-template-columns:1fr 1.05fr; gap:20px; align-items:start; margin-top:17px; }
+    .run-box,.download-index { border:1px solid var(--border); border-radius:11px; background:#f9fbf9; padding:15px 17px; }
+    .run-box h2 { font-size:14px; margin:0 0 5px; }
+    .run-box p { font-size:12px; color:var(--muted); margin:0 0 9px; }
+    .command-row { display:flex; gap:9px; align-items:center; }
+    .command-row code { display:block; flex:1; min-width:0; overflow-wrap:anywhere; padding:9px; background:#eaf0eb; border-radius:7px; color:#254638; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:11px; line-height:1.6; }
+    .copy-button { flex-shrink:0; padding:7px 10px; border:1px solid #b4c7bb; border-radius:7px; background:#fff; color:var(--green); font-size:12px; }
+    .copy-button:hover { background:var(--pale); }
+    .run-box .copy-status { min-height:18px; margin:5px 0 0; font-size:11px; }
+    .download-index summary { color:var(--ink); font-size:14px; font-weight:650; cursor:pointer; }
+    .download-index summary::marker { color:var(--green); }
+    .download-index>p { margin:7px 0 0; color:var(--muted); font-size:12px; }
+    .download-groups { display:grid; grid-template-columns:1fr 1fr; gap:13px; padding-top:13px; }
+    .download-groups h3 { font-size:12px; margin:0 0 5px; }
+    .download-groups ul { list-style:none; padding:0; margin:0; }
+    .download-groups li { margin:4px 0; font-size:12px; }
+    footer { padding:15px 2px 0; color:var(--muted); font-size:11px; }
+    footer p { margin:0 0 3px; }
+    .noscript { padding:12px; border:1px solid var(--border); background:#fff5d8; color:var(--ink); }
+    @media(max-width:800px) {
+      .shell { width:calc(100% - 28px); padding-top:16px; }
+      .masthead { gap:10px; margin-bottom:14px; }
+      .brand span { display:none; }
+      .download-all { padding:7px 9px; font-size:12px; }
+      .intro { font-size:13px; }
+      .fixture { font-size:11px; gap:5px 12px; margin-bottom:13px; }
+      .panel { padding:17px; }
+      .panel-grid { grid-template-columns:1fr; gap:18px; }
+      .facts { display:grid; grid-template-columns:1fr 1fr; gap:10px 15px; }
+      .facts>div { margin-bottom:0; }
+      .facts>div:first-child { grid-column:1/-1; }
+      .preview-frame { height:auto; min-height:0; }
+      .preview-frame img { height:auto; max-height:430px; object-fit:contain; }
+      .bottom { grid-template-columns:1fr; gap:12px; }
+      blockquote { margin-bottom:13px; font-size:16px; }
+      h2 { font-size:21px; margin-bottom:10px; }
+    }
+    @media(max-width:390px) {
+      h1 { font-size:26px; }
+      .panel { padding:14px; }
+      .facts { grid-template-columns:1fr; }
+      .facts>div { grid-column:1; }
+      .tab { padding:11px 12px; }
+      .download-groups { grid-template-columns:1fr; }
+    }
+    @media(prefers-reduced-motion:no-preference) {
+      .tab,.download-all,.preview-frame,.copy-button { transition:background-color .15s,border-color .15s; }
+    }
+    @media print {
+      .shell { width:100%; padding:0; }
+      .masthead .download-all,.tabs-scroll,.copy-button { display:none; }
+      .panel { break-inside:avoid; }
+      .preview-frame { height:110mm; }
+      .bottom { display:block; }
+      .download-index { margin-top:10px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="masthead">
+        <p class="brand">ReportLens <span>AI WRITING · REVIEW EXAMPLE</span></p>
+        <a class="download-all" href="https://github.com/J030104/Report-Lens/raw/refs/heads/main/examples/mock-technical-report/mock-technical-report.zip">下載完整示例 ZIP（線上） <span aria-hidden="true">↓</span></a>
+      </div>
+      <h1>同一份報告，四種把改動交回你看的方式。</h1>
+      <p class="intro">對能讀寫報告、執行本機工具的寫作 AI 提出請求，再用 ReportLens 產生比較。這裡展示同一份 <strong lang="en">Edge Sensor Recorder</strong> 前後兩版的實際檔案與預覽。</p>
+      <p class="fixture"><strong>英文虛構技術報告 · 12 頁 × 2 版</strong><span>所有數據皆為 synthetic 示意，並非實驗結果或產品規格。</span></p>
+    </header>
+
+    <div class="tabs-scroll">
+      <div class="tabs" role="tablist" aria-label="選擇報告審閱情境" aria-orientation="horizontal">
+        <button type="button" class="tab" id="tab-full" role="tab" aria-selected="true" aria-controls="panel-full" tabindex="0" data-key="full-inline"><span class="tab-num" aria-hidden="true">01</span>看完整行內差異</button>
+        <button type="button" class="tab" id="tab-digest" role="tab" aria-selected="false" aria-controls="panel-digest" tabindex="-1" data-key="changes-only"><span class="tab-num" aria-hidden="true">02</span>只看這次修改</button>
+        <button type="button" class="tab" id="tab-visuals" role="tab" aria-selected="false" aria-controls="panel-visuals" tabindex="-1" data-key="whole-visuals"><span class="tab-num" aria-hidden="true">03</span>檢查完整圖表</button>
+        <button type="button" class="tab" id="tab-share" role="tab" aria-selected="false" aria-controls="panel-share" tabindex="-1" data-key="share"><span class="tab-num" aria-hidden="true">04</span>交給老師或同事</button>
+      </div>
+    </div>
+
+    <section class="panel" id="panel-full" role="tabpanel" aria-labelledby="tab-full" tabindex="0">
+      <div class="panel-grid">
+        <div class="story">
+          <p class="eyebrow">01 / FULL INLINE DIFF</p>
+          <h2>AI 改完，讓我讀到改了什麼。</h2>
+          <p class="request-label">你可以對寫作 AI 說</p>
+          <blockquote>「改完後讓我看這次報告的 inline diff。」</blockquote>
+          <dl class="facts">
+            <div><dt>輸入與 AI 做的事</dt><dd>用同一份報告的修改前、修改後 LaTeX 來源建置兩份 PDF，再產生完整行內差異；保留兩版原稿供對照。</dd></div>
+            <div><dt>看哪裡</dt><dd>紅色刪除與綠色新增出現在同一份報告內；讀到需要確認的地方，再回看原始頁面。</dd></div>
+            <div><dt>交回成果</dt><dd class="result-links"><a href="artifacts/full-inline-diff.pdf" target="_blank" rel="noopener">完整差異 PDF ↗</a><a href="artifacts/before.pdf" target="_blank" rel="noopener">修改前</a><a href="artifacts/after.pdf" target="_blank" rel="noopener">修改後</a></dd></div>
+          </dl>
+          <p class="small-note">右側是真實產物的頁面預覽，不是模擬的 AI 對話或編輯器介面。</p>
+        </div>
+        <figure class="preview">
+          <div class="preview-bar"><span class="preview-label">實際預覽 · 完整行內差異</span><a class="pdf-link" href="artifacts/full-inline-diff.pdf" target="_blank" rel="noopener">開啟完整 PDF ↗</a></div>
+          <a class="preview-frame" href="artifacts/full-inline-diff.pdf" target="_blank" rel="noopener" aria-label="開啟完整行內差異 PDF"><img src="previews/full.png" alt="完整行內差異 PDF 的實際頁面，顯示文字刪除與新增" decoding="async"></a>
+          <figcaption>預覽依視窗等比例縮放，不裁切圖片。點圖可開啟完整 PDF。</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-digest" role="tabpanel" aria-labelledby="tab-digest" tabindex="0" hidden>
+      <div class="panel-grid">
+        <div class="story">
+          <p class="eyebrow">02 / CHANGES ONLY</p>
+          <h2>不用先翻過整份沒變的內容。</h2>
+          <p class="request-label">你可以對寫作 AI 說</p>
+          <blockquote>「只整理這次修改，並保留一點前後文。」</blockquote>
+          <dl class="facts">
+            <div><dt>輸入與 AI 做的事</dt><dd>從同一個比較包產生 changes-only digest：保留實際改動、少量前後文與可擷取的視覺區域，另存 PDF、離線 HTML 與 JSON。</dd></div>
+            <div><dt>看哪裡</dt><dd>先讀修改片段。無法可靠定位的變動會保留來源頁面：HTML 可展開，PDF 則放在可跳轉的附錄。</dd></div>
+            <div><dt>交回成果</dt><dd class="result-links"><a href="digest/digest.pdf" target="_blank" rel="noopener">變更摘要 PDF ↗</a><a href="digest/digest.html" target="_blank" rel="noopener">離線 HTML ↗</a><a href="digest/digest.json" download>JSON ↓</a></dd></div>
+          </dl>
+          <p class="small-note">這是原始 PDF 改動的閱讀副本，不是 AI 重寫的內容總結；附錄與大幅修改仍可能讓總頁數增加。</p>
+        </div>
+        <figure class="preview">
+          <div class="preview-bar"><span class="preview-label">實際預覽 · 只看這次變更</span><a class="pdf-link" href="digest/digest.pdf" target="_blank" rel="noopener">開啟完整摘要 PDF ↗</a></div>
+          <a class="preview-frame" href="digest/digest.pdf" target="_blank" rel="noopener" aria-label="開啟完整變更摘要 PDF"><img src="previews/digest.png" alt="changes-only digest 的實際頁面，保留修改片段與少量上下文" loading="lazy" decoding="async"></a>
+          <figcaption>同一對前後版本，改用聚焦修改的閱讀方式；完整報告仍保留在比較包中。 表格可能分塊；核對整張圖表請用下一個情境或原頁。</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-visuals" role="tabpanel" aria-labelledby="tab-visuals" tabindex="0" hidden>
+      <div class="panel-grid">
+        <div class="story">
+          <p class="eyebrow">03 / WHOLE VISUALS</p>
+          <h2>改了哪裡，也要看得見整張圖。</h2>
+          <p class="request-label">你可以對寫作 AI 說</p>
+          <blockquote>「確認這次圖表和表格改了什麼。」</blockquote>
+          <dl class="facts">
+            <div><dt>輸入與 AI 做的事</dt><dd>對照同一份報告的結果圖、流程圖與表格，保留修改前後的完整視覺區域，再連回原始報告頁面。</dd></div>
+            <div><dt>看哪裡</dt><dd>用右側選單一次看一種對照；查看完整座標、圖例、流程節點或表格，不只看變動的小碎片。</dd></div>
+            <div><dt>交回成果</dt><dd class="result-links"><a id="visual-before" href="artifacts/before.pdf#page=9" target="_blank" rel="noopener">回修改前第 9 頁 ↗</a><a id="visual-after" href="artifacts/after.pdf#page=9" target="_blank" rel="noopener">回修改後第 9 頁 ↗</a><a href="artifacts/visual-review.pdf" target="_blank" rel="noopener">完整原頁對照 PDF</a></dd></div>
+          </dl>
+          <p class="small-note">這裡是已產生的完整 old/new 對照影像；圖表數據皆為示意，不能當作產品效能證據。</p>
+        </div>
+        <figure class="preview">
+          <div class="preview-bar">
+            <label class="visual-picker" for="visual-kind">對照內容 <select id="visual-kind"><option value="chart">結果圖</option><option value="diagram">流程圖</option><option value="table">表格</option></select></label>
+            <a class="pdf-link" id="visual-open-pdf" href="artifacts/visual-review.pdf" target="_blank" rel="noopener">開啟原頁對照 PDF ↗</a>
+          </div>
+          <a class="preview-frame" id="visual-preview-link" href="artifacts/visual-review.pdf" target="_blank" rel="noopener" aria-label="開啟包含結果圖對照的完整原頁比較 PDF"><img id="visual-preview" src="previews/visuals.png" alt="結果圖修改前與修改後的完整並排對照" loading="lazy" decoding="async"></a>
+          <figcaption id="visual-caption">結果圖：原報告第 9 頁的完整修改前／修改後對照。一次只顯示一張完整預覽。</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-share" role="tabpanel" aria-labelledby="tab-share" tabindex="0" hidden>
+      <div class="panel-grid">
+        <div class="story">
+          <p class="eyebrow">04 / SHARE THE REVIEW</p>
+          <h2>老師能直接讀，也能保留互動檢視。</h2>
+          <p class="request-label">你可以對寫作 AI 說</p>
+          <blockquote>「整理成可以給老師看的檔案，也給一份能離線開的 HTML。」</blockquote>
+          <dl class="facts">
+            <div><dt>輸入與 AI 做的事</dt><dd>把同一份修訂的完整差異 PDF、摘要 PDF、離線 HTML 與可攜比較包一起交回，讓收件者依需要選擇閱讀方式。</dd></div>
+            <div><dt>看哪裡</dt><dd>PDF 用一般閱讀器，離線 HTML 用瀏覽器即可開啟；要切換 Before/After/Diff、搜尋與導覽，則用 ReportLens 開啟比較包。</dd></div>
+            <div><dt>交回成果</dt><dd class="result-links"><a href="artifacts/full-inline-diff.pdf" download>完整差異 PDF ↓</a><a href="digest/digest.pdf" download>摘要 PDF ↓</a><a href="digest/digest.html" target="_blank" rel="noopener">離線 HTML ↗</a><a href="artifacts/comparison.reportlens" download>互動比較包 ↓</a></dd></div>
+          </dl>
+          <p class="small-note">HTML 可離線讀取；保留回跳原始 PDF 的連結時，請一起分享 digest 資料夾或整套 ZIP。比較包與整包資料包含兩份完整原始報告。</p>
+        </div>
+        <figure class="preview">
+          <div class="preview-bar"><span class="preview-label">實際預覽 · 瀏覽器中的離線摘要</span><a class="pdf-link" href="digest/digest.html" target="_blank" rel="noopener">開啟離線 HTML ↗</a></div>
+          <a class="preview-frame" href="digest/digest.html" target="_blank" rel="noopener" aria-label="開啟可離線閱讀的 HTML 摘要"><img src="previews/share.png" alt="離線 HTML 摘要在瀏覽器中的實際畫面" loading="lazy" decoding="async"></a>
+          <figcaption>實際瀏覽器畫面；點圖開啟離線 HTML。本頁不模擬寄信，也不會上傳報告。</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <noscript><p class="noscript">分頁切換需要 JavaScript；所有 PDF 與來源仍可從下方「所有檔案與可重現來源」開啟。</p></noscript>
+
+    <div class="bottom">
+      <section class="run-box" aria-labelledby="run-title">
+        <h2 id="run-title">在真正的 ReportLens 裡操作</h2>
+        <p>安裝 ReportLens 後，在本示例資料夾執行下列指令。互動比較包需要 ReportLens 開啟；這個 HTML 只負責展示與下載成果。</p>
+        <div class="command-row"><code id="gui-command">reportlens gui artifacts/comparison.reportlens</code><button class="copy-button" id="copy-command" type="button">複製指令</button></div>
+        <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
+      </section>
+      <details class="download-index">
+        <summary>所有檔案與可重現來源</summary>
+        <p>整套 ZIP 含本頁、預覽與報告材料。保留資料夾結構即可離線查看。</p>
+        <div class="download-groups">
+          <section><h3>完整報告與審閱檔案</h3><ul>
+            <li><a href="artifacts/before.pdf" target="_blank" rel="noopener">修改前 PDF（12 頁）↗</a></li>
+            <li><a href="artifacts/after.pdf" target="_blank" rel="noopener">修改後 PDF（12 頁）↗</a></li>
+            <li><a href="artifacts/full-inline-diff.pdf" target="_blank" rel="noopener">完整行內差異 PDF ↗</a></li>
+            <li><a href="artifacts/visual-review.pdf" target="_blank" rel="noopener">圖表與完整原頁對照 PDF ↗</a></li>
+            <li><a href="digest/digest.pdf" target="_blank" rel="noopener">只看變更 PDF ↗</a></li>
+            <li><a href="digest/digest.html" target="_blank" rel="noopener">離線摘要 HTML ↗</a></li>
+            <li><a href="digest/digest.json" download>摘要 JSON ↓</a></li>
+            <li><a href="artifacts/comparison.reportlens" download>ReportLens 比較包 ↓</a></li>
+          </ul></section>
+          <section><h3>來源與整套示例</h3><ul>
+            <li><a href="source/before/report.tex" download>修改前 LaTeX 來源 ↓</a></li>
+            <li><a href="source/after/report.tex" download>修改後 LaTeX 來源 ↓</a></li>
+            <li><a href="source/history.bundle" download>兩版 Git 歷史 bundle ↓</a></li>
+            <li><a href="https://github.com/J030104/Report-Lens/raw/refs/heads/main/examples/mock-technical-report/mock-technical-report.zip">完整示例 ZIP（含來源，線上下載）↓</a></li>
+          </ul></section>
+        </div>
+      </details>
+    </div>
+
+    <footer>
+      <p>ReportLens 不包含 AI 模型。上方語句是給有本機工具權限的外部寫作 AI 的請求範例；這頁沒有聊天、比較或編輯報告的功能。</p>
+      <p>全部頁面與數據來自同一份虛構 Edge Sensor Recorder 報告。預覽只供導覽，完整內容以連結的 PDF 與來源為準。</p>
+    </footer>
+  </main>
+  <script>
+    'use strict';
+    (() => {
+      const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+      const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+      function activate(index, focus = false, updateHash = true) {
+        if (index < 0 || index >= tabs.length) return;
+        tabs.forEach((tab, position) => {
+          const selected = position === index;
+          tab.setAttribute('aria-selected', String(selected));
+          tab.tabIndex = selected ? 0 : -1;
+          panels[position].hidden = !selected;
+        });
+        if (focus) {
+          tabs[index].focus();
+          tabs[index].scrollIntoView({block:'nearest', inline:'nearest'});
+        }
+        if (updateHash && history.replaceState) {
+          try { history.replaceState(null, '', '#' + tabs[index].dataset.key); } catch (_) { /* file:// may restrict history; tabs still work. */ }
+        }
+      }
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => activate(index));
+        tab.addEventListener('keydown', event => {
+          let next;
+          if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+          else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+          else if (event.key === 'Home') next = 0;
+          else if (event.key === 'End') next = tabs.length - 1;
+          else return;
+          event.preventDefault();
+          activate(next, true);
+        });
+      });
+      function readHash() {
+        const key = location.hash.slice(1);
+        const index = tabs.findIndex(tab => tab.dataset.key === key);
+        if (index >= 0) activate(index, false, false);
+      }
+      readHash();
+      window.addEventListener('hashchange', readHash);
+
+      // Page references identify the original before/after reports, not diff-PDF pages.
+      const visualSources = {
+        chart: {name:'結果圖', image:'previews/visuals.png', page:9, before:'artifacts/before.pdf#page=9', after:'artifacts/after.pdf#page=9'},
+        diagram: {name:'流程圖', image:'previews/diagram.png', page:3, before:'artifacts/before.pdf#page=3', after:'artifacts/after.pdf#page=3'},
+        table: {name:'表格', image:'previews/table.png', page:10, before:'artifacts/before.pdf#page=10', after:'artifacts/after.pdf#page=10'}
+      };
+      document.getElementById('visual-kind').addEventListener('change', event => {
+        const item = visualSources[event.target.value];
+        if (!item) return;
+        const preview = document.getElementById('visual-preview');
+        preview.src = item.image;
+        preview.alt = item.name + '修改前與修改後的完整並排對照';
+        document.getElementById('visual-before').href = item.before;
+        document.getElementById('visual-after').href = item.after;
+        document.getElementById('visual-before').textContent = '回修改前第 ' + item.page + ' 頁 ↗';
+        document.getElementById('visual-after').textContent = '回修改後第 ' + item.page + ' 頁 ↗';
+        const previewLink = document.getElementById('visual-preview-link');
+        previewLink.setAttribute('aria-label', '開啟包含' + item.name + '對照的完整原頁比較 PDF');
+        document.getElementById('visual-caption').textContent = item.name + '：原報告第 ' + item.page + ' 頁的完整修改前／修改後對照。一次只顯示一張完整預覽。';
+      });
+
+      document.getElementById('copy-command').addEventListener('click', async () => {
+        const command = document.getElementById('gui-command');
+        const status = document.getElementById('copy-status');
+        let copied = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(command.textContent);
+            copied = true;
+          }
+        } catch (_) { /* Fall back to a user-initiated local selection. */ }
+        if (!copied) {
+          const selection = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(command);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          try { copied = document.execCommand('copy'); } catch (_) { /* Leave text selected for manual copying. */ }
+        }
+        status.textContent = copied ? '指令已複製。請在本示例資料夾的終端機中執行。' : '指令已選取，請按 Ctrl+C 或 ⌘C 複製。';
+      });
+    })();
+  </script>
+</body>
+</html>

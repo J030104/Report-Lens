@@ -1,6 +1,6 @@
 # ReportLens 完整使用指南
 
-[首頁](../README.zh-TW.md) · [English](USAGE.md) | [繁體中文](USAGE.zh-TW.md)
+[首頁](../README.md) · [English](USAGE.md) | [繁體中文](USAGE.zh-TW.md)
 
 完整安裝、功能與指令說明如下。若使用原始碼安裝，請從 Report-Lens 儲存庫根目錄
 執行命令；AI 自動化細節另見 [AI 工作流程指南（英文）](AI_WORKFLOW.md)。

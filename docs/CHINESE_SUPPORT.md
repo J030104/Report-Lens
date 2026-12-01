@@ -51,8 +51,9 @@ downloads. These Chinese limitations remain relevant to v0.3.0.
 
 ## README language selection
 
-The repository uses English and Traditional Chinese README files with explicit
-links. GitHub's official [README documentation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes)
+The default README is Traditional Chinese (`README.md`), with English at
+`README.en.md` and an explicit language switch. The old `README.zh-TW.md` URL
+continues to point readers to the current Chinese homepage. GitHub's official [README documentation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes)
 documents selection by directory precedence (.github, root, docs), and relative
 links. It does not provide a supported setting to select a repository README by
 a visitor's browser language. We therefore offer manual language selection and

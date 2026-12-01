@@ -1,5 +1,7 @@
 # AI workflow
 
+[繁體中文首頁](../README.md) · [English home](../README.en.md)
+
 ReportLens is a local comparison tool for an AI coding assistant to operate while
 its user writes and reviews a report. It does not call an AI model, edit the report,
 or create commits. The human-facing interface is a browser showing Before, After

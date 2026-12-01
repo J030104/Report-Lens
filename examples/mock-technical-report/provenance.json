@@ -1,0 +1,71 @@
+{
+  "tool": "ReportLens",
+  "version": "0.3.0",
+  "tool_source_commit": "e8b09b5a1eaa49193e5c12129c72a74bb962239a",
+  "executable": "official macOS arm64 portable release",
+  "release_archive_sha256": "3810f2b4372a6edfd15223f425506115e1e0175c211a7cba54aafc28c4a4850c",
+  "synthetic_report_commits": {
+    "before": "f152a96e9f174ae62605ece7ede23600ace222b3",
+    "after": "ab6c5b4d52b6a271321ee79a8d1ab9031c8dc031"
+  },
+  "comparison_summary": {
+    "added_words": 216,
+    "removed_words": 204,
+    "changed_pairs": 9,
+    "page_pairs": 12
+  },
+  "digest_summary": {
+    "added_words": 216,
+    "removed_words": 204,
+    "changed_pairs": 9,
+    "page_pairs": 12,
+    "entries": 28,
+    "text_entries": 18,
+    "visual_entries": 7,
+    "fallback_entries": 3,
+    "included_context_words": 413,
+    "included_changed_words": 379
+  },
+  "context_words": 12,
+  "source_pages": {
+    "before": 12,
+    "after": 12
+  },
+  "artifacts": {
+    "artifacts/after.pdf": {
+      "pages": 12,
+      "sha256": "82e4ee327cbda4dae5834a9cd67d1cbd662115501449ff397e3e4b170c6d43b7"
+    },
+    "artifacts/before.pdf": {
+      "pages": 12,
+      "sha256": "d4520a50e17ce314256b93ebb05c3608810187d3337b5b2054d4bf7db8520266"
+    },
+    "artifacts/full-inline-diff.pdf": {
+      "pages": 18,
+      "sha256": "978bee7408a083b7fc6d28ec71659a8eba9bbefe9d3dfc7e31461a3338630913",
+      "red_glyphs": 1349,
+      "green_glyphs": 1355
+    },
+    "artifacts/visual-review.pdf": {
+      "pages": 19,
+      "sha256": "e5d5fe1ae266374e20c2a237d15c02dfc603af23b3146119aa1c0a640c68faa5"
+    },
+    "digest/after.pdf": {
+      "pages": 12,
+      "sha256": "82e4ee327cbda4dae5834a9cd67d1cbd662115501449ff397e3e4b170c6d43b7"
+    },
+    "digest/before.pdf": {
+      "pages": 12,
+      "sha256": "d4520a50e17ce314256b93ebb05c3608810187d3337b5b2054d4bf7db8520266"
+    },
+    "digest/digest.pdf": {
+      "pages": 13,
+      "sha256": "6730e0e9bf96dd0ecea89194051b2855cf4649589ac396ae855088714feed591"
+    },
+    "digest/full-diff.pdf": {
+      "pages": 18,
+      "sha256": "978bee7408a083b7fc6d28ec71659a8eba9bbefe9d3dfc7e31461a3338630913"
+    }
+  },
+  "package_sha256": "b5f79c6460e345ab8fcd5c17c0926649d31c641623eb620650985236303c738f"
+}
