@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import zipfile
+import zlib
 
 MAX_PACKAGE = 512 * 1024 * 1024
 MAX_EXPANDED = 2 * 1024 * 1024 * 1024
@@ -24,6 +25,21 @@ def save_package(directory, target):
 
 
 def load_package(source, destination):
+    try:
+        return _load_package(source, destination)
+    except (zipfile.BadZipFile, zlib.error, EOFError) as error:
+        raise ValueError(
+            "Could not read comparison package: provide a valid .reportlens file; this copy is damaged or incomplete. "
+            "Download it again or ask its creator for a fresh copy."
+        ) from error
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError(
+            "The .reportlens package has damaged metadata. "
+            "Download it again or ask its creator for a fresh copy."
+        ) from error
+
+
+def _load_package(source, destination):
     source, destination = Path(source), Path(destination)
     if source.stat().st_size > MAX_PACKAGE:
         raise ValueError("Package exceeds the 512 MB limit.")
@@ -38,10 +54,14 @@ def load_package(source, destination):
             if not ALLOWED.fullmatch(info.filename) or info.is_dir() or (info.external_attr >> 16) & 0o170000 == 0o120000:
                 raise ValueError("Unsafe or unsupported package entry.")
         if not {"manifest.json", "checksums.json", "before.pdf", "after.pdf"} <= set(names):
-            raise ValueError("Required package entries are missing.")
+            raise ValueError("The .reportlens package is incomplete: required files are missing. "
+                             "Download it again or ask its creator for a fresh copy.")
         if archive.getinfo("manifest.json").file_size > 32_000_000 or archive.getinfo("checksums.json").file_size > 2_000_000:
             raise ValueError("Package metadata is too large.")
         checksums = json.loads(archive.read("checksums.json"))
+        if not isinstance(checksums, dict):
+            raise ValueError("The .reportlens package has invalid checksum metadata. "
+                             "Download it again or ask its creator for a fresh copy.")
         if set(checksums) != set(names) - {"checksums.json"}:
             raise ValueError("Package checksum inventory does not match.")
         manifest = json.loads(archive.read("manifest.json"))

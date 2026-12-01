@@ -16,7 +16,7 @@ import tempfile
 from .repository import run
 from .outline import add_outline, front_matter, braced
 
-ENGINE_VERSION = 6
+ENGINE_VERSION = 9
 VISUALS = {"figure", "figure*", "table", "table*", "longtable", "tikzpicture",
            "tabular", "tabular*", "tabularx"}
 TOKEN = r"REPORTLENSOBJECT[a-f0-9]{40}"
@@ -174,13 +174,19 @@ def visual_source(token, kind, objects):
             source = source[:end] + registration + source[end:]
         else:
             heading += registration
+    object_id = token.removeprefix("REPORTLENSOBJECT") + ("-before" if kind == "del" else "-after")
+    object_start = r"\hypertarget{reportlens-object-" + object_id + "-start}{}"
+    object_end = r"\hypertarget{reportlens-object-" + object_id + "-end}{}"
+    heading = object_start + heading
     if environment.rstrip("*") in ("figure", "table"):
         start = re.match(r"\\begin\{[^{}]+\}(?:\s*\[[^\]]*\])?", source)
         # Keep complete versions in document order; each is still typeset by
         # the report's class and packages, with its native fonts and graphics.
         source = "\\begin{" + environment + "}[H]\n" + heading + source[start.end():]
+        closing = source.rfind(r"\end{" + environment + "}")
+        source = source[:closing] + r"\par" + object_end + source[closing:]
     else:
-        source = heading + source
+        source = heading + source + r"\par" + object_end
     if kind == "del":
         source = re.sub(r"\\label\{([^{}]+)\}", lambda m: r"\label{reportlens-old-" + token[-12:] + "-" + m.group(1) + "}", source)
         # Deleted captions must not shift current figure/table numbering, add
@@ -226,18 +232,103 @@ MARKUP = r"""
 \usepackage{hyperref}
 \definecolor{ReportLensAdded}{HTML}{08774A}
 \definecolor{ReportLensRemoved}{HTML}{B52A3B}
-\renewcommand{\DIFadd}[1]{{\protect\color{ReportLensAdded}\uline{#1}}}
-\renewcommand{\DIFdel}[1]{{\protect\color{ReportLensRemoved}\sout{#1}}}
+\renewcommand{\DIFadd}[1]{{\ReportLensTracked{add}{\protect\color{ReportLensAdded}\uline{#1}}}}
+\renewcommand{\DIFdel}[1]{{\ReportLensTracked{del}{\protect\color{ReportLensRemoved}\sout{#1}}}}
 \newcommand{\ReportLensGap}{\ifhmode\unskip\hspace{0.15em}\fi}
 \renewcommand{\DIFdelbegin}{\ReportLensGap}
 \renewcommand{\DIFdelend}{\ReportLensGap}
 \newcounter{ReportLensSavedFigure}
 \newcounter{ReportLensSavedTable}
 \newcounter{ReportLensSavedPage}
+\newcounter{ReportLensChange}
+\newif\ifReportLensTrackChanges
+\ReportLensTrackChangesfalse
 \makeatletter
+% Invisible, exact provenance. Low-level links support paragraphs and page
+% breaks, unlike \href's text argument. The final counter verifies coverage.
+\newcommand{\ReportLensTracked}[2]{%
+  \ifReportLensTrackChanges
+    \stepcounter{ReportLensChange}%
+    \edef\ReportLensTarget{reportlens-text-\arabic{ReportLensChange}-#1\ifmmode-math\fi}%
+    \hypertarget{\ReportLensTarget}{}%
+    \begingroup\hypersetup{hidelinks}%
+    \hyper@linkstart{link}{\ReportLensTarget}#2\hyper@linkend\endgroup
+  \else#2\fi}
 \newcommand{\ReportLensLocation}[2]{\begingroup\edef\@currentlabel{#2}\label{#1}\endgroup}
 \makeatother
 """
+
+
+def mark_unlocated_changes(before_source, after_source, marked):
+    """Record changes that native inline text/object markers cannot locate.
+
+    A preamble change can alter any page. In the body, latexdiff can comment an
+    unknown command out and emit its replacement without a DIF text wrapper.
+    Preserve those block pages explicitly rather than using colors or silently
+    dropping them from a focused export.
+    """
+    def preamble(source):
+        mask = syntax_mask(source)
+        begin = re.search(r"\\begin\{document\}", mask)
+        return " ".join(mask[:begin.start() if begin else len(mask)].split())
+    changed_preamble = preamble(before_source) != preamble(after_source)
+    mask = syntax_mask(marked)
+    begin = re.search(r"\\begin\{document\}", mask)
+    if not begin:
+        return marked, [], changed_preamble
+    stack, uncertain = [], []
+    pattern = re.compile(r"\\DIF(add|del)(begin|end)(?:FL)?\b")
+    for match in pattern.finditer(mask, begin.end()):
+        if match.group(2) == "begin":
+            stack.append(match)
+            continue
+        if not stack or stack[-1].group(1) != match.group(1):
+            # Unknown nesting means the exact range cannot be established.
+            changed_preamble = True
+            continue
+        opening = stack.pop()
+        content = mask[opening.end():match.start()]
+        for change in reversed(list(re.finditer(r"\\DIF(?:add|del)(?:FL)?\{", content))):
+            try:
+                _, finish = braced(content, change.end() - 1)
+            except ValueError:
+                continue
+            content = content[:change.start()] + content[finish:]
+        content = re.sub(TOKEN, "", content)
+        # Math already carries exact DIF link rectangles. A target immediately
+        # after a display would interrupt TeX's ignorespaces/glue behavior.
+        # Math annotations identify these pages for a complete-formula fallback.
+        content = re.sub(r"\\(?:begin|end)\{(?:align|alignat|gather|multline|equation|displaymath|eqnarray)\*?\}", "", content)
+        content = re.sub(r"\\[\[\]()]", "", content)
+        content = content.replace(r"\\", "").replace("&", "")
+        content = re.sub(r"\\DIF(?:add|del)(?:begin|end)(?:FL)?\b", "", content)
+        raw = marked[opening.end():match.start()]
+        removed_commands = re.findall(r"%DIFDELCMD\s*<\s*(.*)", raw)
+        # Empty latexdiff delimiter comments do not represent lost content.
+        commented = any(re.search(r"[A-Za-z0-9\\]", line) for line in removed_commands)
+        # These commands can affect later, apparently unchanged pages. A local
+        # range is insufficient even when another ordinary text edit is marked.
+        layout_state = {"fontsize", "selectfont", "fontfamily", "fontseries", "fontshape",
+                        "small", "tiny", "scriptsize", "footnotesize", "normalsize", "large", "Large",
+                        "LARGE", "huge", "Huge", "color", "pagecolor", "setlength", "addtolength",
+                        "setcounter", "addtocounter", "linespread", "baselinestretch", "geometry",
+                        "newgeometry", "restoregeometry", "pagestyle", "pagenumbering", "newcommand",
+                        "renewcommand", "providecommand", "def", "gdef", "xdef", "edef", "let", "global"}
+        if set(re.findall(r"\\([A-Za-z@]+)", raw)) & layout_state:
+            changed_preamble = True
+        if content.strip() or commented:
+            uncertain.append((opening.start(), match.end()))
+    if stack:
+        changed_preamble = True
+    inserts, identifiers = [], []
+    for index, (start, end) in enumerate(sorted(uncertain), 1):
+        identifier = str(index)
+        identifiers.append(identifier)
+        inserts.append((start, r"\hypertarget{reportlens-unlocated-" + identifier + "-start}{}"))
+        inserts.append((end, r"\hypertarget{reportlens-unlocated-" + identifier + "-end}{}"))
+    for position, insertion in sorted(inserts, reverse=True):
+        marked = marked[:position] + insertion + marked[position:]
+    return marked, identifiers, changed_preamble
 
 
 def command_for(config):
@@ -288,13 +379,26 @@ def build_latex_diff(repo, before, after, progress=lambda _: None):
                           "--type=UNDERLINE", "--disable-citation-markup", "--append-textcmd=afterpage",
                           str(root/"before.tex"), str(root/"after.tex")],
                          cwd=new_source.parent, timeout=300).decode("utf-8")
+            marked, uncertain_blocks, changed_preamble = mark_unlocated_changes(a, b, marked)
             marked, entries = add_outline(marked, objects, syntax_mask, TOKEN)
             marked = restore_visuals(marked, objects)
+            expected_objects = sorted(set(re.findall(r"reportlens-object-([a-f0-9]{40}-(?:before|after))-start", marked)))
+            end = re.search(r"\\end\{document\}", syntax_mask(marked))
+            if end:
+                provenance_end = (r"\hypertarget{reportlens-native-count-\arabic{ReportLensChange}}{}" +
+                                  "".join(r"\hypertarget{reportlens-object-" + identifier + "-expected}{}"
+                                          for identifier in expected_objects) +
+                                  "".join(r"\hypertarget{reportlens-unlocated-" + identifier + "-expected}{}"
+                                          for identifier in uncertain_blocks) +
+                                  (r"\hypertarget{reportlens-native-uncertain-preamble}{}" if changed_preamble else ""))
+                marked = marked[:end.start()] + provenance_end + marked[end.start():]
             start = re.search(r"\\begin\{document\}", syntax_mask(marked))
             if not start:
                 raise ValueError("The source must contain a LaTeX document environment.")
             marked = (marked[:start.start()] + MARKUP + marked[start.start():start.end()] + "\n" +
-                      front_matter(before, after, entries) + marked[start.end():])
+                      front_matter(before, after, entries) +
+                      r"\hypertarget{reportlens-native-excerpts-v1}{}\ReportLensTrackChangestrue{}" +
+                      marked[start.end():])
             new_source.write_text(marked, encoding="utf-8")
             (cache/"diff.tex").write_text(marked, encoding="utf-8")
             args = [arg.replace("{source}", new_source.name) for arg in repo.config.build_command]

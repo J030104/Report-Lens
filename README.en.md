@@ -27,7 +27,7 @@ Three real outputs from two revisions of the fictional **Edge Sensor Recorder** 
 | **You get**<br>A complete diff PDF in report order. In a native LaTeX diff, red deletions and green additions appear directly in the report. | **You get**<br>A PDF that puts changed regions and source-page references together, so you can scan the edits and return to a complete page. | **You get**<br>An offline browser review with expandable complete pages and links back to the source PDFs. Readers can open it without ReportLens. |
 | [Open the full diff PDF](examples/mock-technical-report/output-preview/full-diff.pdf) | [Open the original excerpts PDF](examples/mock-technical-report/output-preview/focused.pdf) | [Download the complete offline example](examples/mock-technical-report/output-preview/offline-preview.zip) · [HTML file](examples/mock-technical-report/output-preview/focused.html) |
 
-**Upcoming feature preview.** The original excerpts PDF and this interactive HTML are outside the v0.3.0 downloads. The example keeps 7 cropped regions and 5 complete pages to preserve formulas and changes that could not be located precisely. HTML shows images of the original regions. Extract the ZIP, open `focused.html`, and keep the source PDFs beside it for working page links.
+**v0.4.0 candidate preview.** The original excerpts PDF and this interactive HTML are outside the v0.3.0 downloads. The example keeps 7 cropped regions and 5 complete pages to preserve formulas and changes that could not be located precisely. HTML shows images of the original regions. Extract the ZIP, open `focused.html`, and keep the source PDFs beside it for working page links.
 
 Start from two PDFs or report versions in Git. Your AI can keep the same viewer
 updated as you write; a running viewer can also watch new local report commits.
@@ -35,6 +35,12 @@ ReportLens uses read-only snapshots and leaves the report checkout untouched.
 Digest extraction is heuristic: tables may be split into regions. Check the original pages or full diff for complete tables; a digest is not guaranteed to have fewer total pages.
 
 ## Get started
+
+**The v0.4.0 candidate adds a no-command PDF workflow:** open ReportLens, choose
+**Compare PDFs**, select the **Before PDF** and **After PDF**, then choose **Compare**. Use
+**Try an example** to explore a fictional report first. The candidate includes
+**Original excerpts** and a Mac `ReportLens.app`; these changes are not in the
+stable v0.3.0 downloads below. [Candidate setup and source installation](docs/USAGE.md#get-reportlens).
 
 Download the stable **v0.3.0** build for your computer:
 
@@ -48,8 +54,10 @@ Download the stable **v0.3.0** build for your computer:
 3. Choose **Open comparison** to load a `.reportlens` file from your assistant or
    a collaborator.
 
-The downloads include Python and PDF libraries. A browser is all you need to view
-packages or compare PDFs; Git/LaTeX workflows need extra tools. The builds are
+The downloads include Python and PDF libraries. You need a browser to view
+packages. In v0.3.0, comparing your own PDFs uses the CLI/AI workflow in the
+[usage guide](docs/USAGE.md); the two-PDF picker is in the v0.4.0 candidate.
+Git/LaTeX workflows need extra tools. The builds are
 unsigned and not notarized on Mac, so your OS may require first-launch approval.
 Choose **Changes only** for a focused review, or **Read inline diff** for the full
 report.
@@ -59,8 +67,8 @@ report.
 
 **For AI assistants:** [commands and the continuous review workflow](docs/AI_WORKFLOW.md).
 
-Sharing a `.reportlens` package shares both complete reports, including unchanged
-pages. [Usage and limitations](docs/USAGE.md#what-to-expect) ·
+Sharing a `.reportlens` package or complete output folder shares both complete
+reports, including unchanged pages. PDF cropping is not redaction. [Usage and limitations](docs/USAGE.md#what-to-expect) ·
 [Verification](docs/VERIFICATION.md) · [MIT license](LICENSE).
 
 ## Chinese reports

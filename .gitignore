@@ -12,3 +12,6 @@ local*.json
 !examples/public-demo/*.reportlens
 # Keep nested demo build caches ignored after the public sample exceptions.
 **/.reportlens/
+
+# Synthetic original-appearance feature preview.
+!docs/original-excerpts-preview.pdf

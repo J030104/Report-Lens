@@ -1,13 +1,14 @@
 const token = new URL(location.href).searchParams.get('token') || '';
 const $ = id => document.getElementById(id);
 let manifest = null, visible = [], selected = 0, view = 'diff', generation = -1, busy = false, statusTimer;
-let digestState = null;
+let digestState = null, focusState = null;
+let uploading = false, clientError = '';
 const url = path => `${path}${path.includes('?')?'&':'?'}token=${encodeURIComponent(token)}`;
 async function api(path, data, raw=false) {
   const response = await fetch(url(path), data===undefined ? {} : {method:'POST', headers:raw?{}:{'Content-Type':'application/json'},body:raw?data:JSON.stringify(data)});
   const value = await response.json(); if(!response.ok) throw new Error(value.error || 'Request failed'); return value;
 }
-function error(e) { $('status').textContent = e.message; $('status').className='error'; }
+function error(e) { clientError=e.message || 'Could not finish. Please try again.'; $('status').textContent=clientError; $('status').className='error'; }
 const short = info => info?.commit ? info.commit.slice(0,8) : 'PDF';
 async function versions(setDefaults=false) {
   const data = await api('/api/versions');
@@ -51,15 +52,23 @@ function filterPages(reset=false) {
 function render() {
   document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('selected',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view));});
   if(!manifest) return;
-  const changes=view==='changes';
-  $('review').classList.toggle('digest-mode',changes);
+  const changes=view==='changes', focused=view==='focus', compact=changes||focused;
+  $('review').classList.toggle('digest-mode',compact);
   $('digest-panel').hidden=!changes;
-  $('canvas').hidden=changes;
-  $('page-toolbar').hidden=changes;
+  $('focus-panel').hidden=!focused;
+  $('canvas').hidden=compact;
+  $('page-toolbar').hidden=compact;
+  if(focused) {
+    $('text-panel').hidden=true;
+    $('heading').textContent='Original excerpts';
+    $('comparison-label').textContent='ORIGINAL APPEARANCE · FOCUSED REVIEW';
+    renderFocus();
+    return;
+  }
   if(changes) {
     $('text-panel').hidden=true;
-    $('heading').textContent='Changes only';
-    $('comparison-label').textContent='FOCUSED REVIEW';
+    $('heading').textContent='Reflowed text (legacy)';
+    $('comparison-label').textContent='REFLOWED TEXT · LEGACY REVIEW';
     renderDigest();
     return;
   }
@@ -140,7 +149,7 @@ function renderDigest() {
     retry.onclick=()=>{digestState=null;renderDigest();};panel.append(retry);return;
   }
   if(!state.data) {
-    panel.append(digestNode('p','digest-loading','Preparing the changes-only review…'));
+    panel.append(digestNode('p','digest-loading','Preparing the legacy reflowed-text review…'));
     if(!state.pending)state.pending=api('/api/digest?session='+state.session).then(data=>{
       if(digestState!==state)return;
       state.data=data;if(view==='changes')renderDigest();
@@ -153,7 +162,7 @@ function renderDigest() {
   const data=state.data, intro=digestNode('div','digest-intro');
   const summary=digestNode('div');
   summary.append(digestNode('h3','',`${data.entries.length} change ${data.entries.length===1?'group':'groups'}`));
-  summary.append(digestNode('p','',`About ${data.context_words} words of context around each text edit. Nearby edits are grouped; complete changed visuals stay together.`));
+  summary.append(digestNode('p','',`About ${data.context_words} words of context around each text edit. Text is retypeset here. Visual grouping is heuristic; inspect source pages for complete tables and figures.`));
   const download=digestNode('a','button secondary','Export changes PDF ↗');download.id='download-digest';
   download.href=url('/download/digest?session='+state.session);intro.append(summary,download);panel.append(intro);
   if(!data.entries.length)panel.append(digestNode('div','digest-empty','No changes detected. The two reports have the same extracted text and rendered pages.'));
@@ -191,9 +200,86 @@ function renderDigest() {
   const notes=digestNode('div','digest-notes');for(const note of data.notes)notes.append(digestNode('p','',note));panel.append(notes);
 }
 
+
+function focusSourceLinks(entry, session) {
+  const links=digestNode('div','digest-source-links focus-source-links');
+  const seen=new Set();
+  for(const snippet of entry.snippets) {
+    const key=snippet.source+':'+snippet.page; if(seen.has(key))continue;seen.add(key);
+    const label=snippet.source==='diff'?'Full diff':snippet.source==='before'?'Before':'After';
+    const anchor=digestNode('a','button secondary',`${label} p. ${snippet.page} ↗`);
+    anchor.href=url('/view/'+snippet.source+'?session='+session)+'#page='+snippet.page;
+    anchor.target='_blank';anchor.rel='noopener noreferrer';links.append(anchor);
+  }
+  for(const id of entry.pair_ids) {
+    const pair=manifest.pairs.find(item=>item.id===id);if(!pair)continue;
+    const button=digestNode('button','',`Compare source ${pair.before??'—'} → ${pair.after??'—'}`);
+    button.onclick=()=>openDigestPair(id);links.append(button);
+  }
+  return links;
+}
+function renderFocus() {
+  if(!focusState || focusState.session!==manifest.session)focusState={session:manifest.session,data:null,error:null,pending:null};
+  const state=focusState,panel=$('focus-panel');panel.replaceChildren();
+  if(state.error) {
+    panel.append(digestNode('p','digest-error',state.error));
+    const retry=digestNode('button','','Try again');
+    retry.onclick=()=>{focusState=null;renderFocus();};panel.append(retry);return;
+  }
+  if(!state.data) {
+    panel.append(digestNode('p','digest-loading','Preparing original-appearance excerpts…'));
+    if(!state.pending)state.pending=api('/api/focus?session='+state.session).then(data=>{
+      if(focusState!==state || manifest.session!==state.session)return;
+      state.data=data;if(view==='focus')renderFocus();
+    }).catch(e=>{
+      if(focusState!==state || manifest.session!==state.session)return;
+      state.error=e.message;if(view==='focus')renderFocus();
+    });
+    return;
+  }
+  const data=state.data,intro=digestNode('div','digest-intro');
+  const summary=digestNode('div');
+  summary.append(digestNode('h3','',`${data.entries.length} original ${data.entries.length===1?'excerpt':'excerpts'}`));
+  summary.append(digestNode('p','',data.mode==='native'
+    ?'Regions from the compiled inline diff, with their original fonts, formulas and visuals. PDF page numbers below refer to that full diff; source comparison buttons refer to Before / After.'
+    :'Original Before / After regions with nearby context. PDF-only comparisons show both versions; they do not create a native single-flow inline diff.'));
+  const download=digestNode('a','button secondary','Export original excerpts PDF ↗');download.id='download-focus';
+  download.href=url('/download/focus?session='+state.session);intro.append(summary,download);panel.append(intro);
+  if(!data.entries.length)panel.append(digestNode('div','digest-empty','No changes detected. There are no changed regions to collect.'));
+  for(const entry of data.entries) {
+    const card=digestNode('article','digest-card focus-card focus-'+entry.kind);card.id=entry.id;
+    const heading=digestNode('header','digest-card-heading');
+    heading.append(digestNode('h3','',entry.label),focusSourceLinks(entry,state.session));card.append(heading);
+    if(entry.reason)card.append(digestNode('p',entry.kind==='fallback'?'digest-fallback-note':'focus-region-note',entry.reason));
+    const native=entry.snippets.every(snippet=>snippet.source==='diff');
+    const visuals=digestNode('div','focus-snippets'+(native?' focus-native':''));
+    for(const snippet of entry.snippets) {
+      const figure=digestNode('figure','digest-visual focus-snippet');
+      const label=snippet.source==='diff'?'Full diff':snippet.source==='before'?'Before':'After';
+      figure.append(digestNode('figcaption','',`${label} · Page ${snippet.page}${entry.kind==='fallback'?' · Complete page fallback':' · Original region'}`));
+      const image=document.createElement('img');image.src=snippet.image;image.loading='lazy';
+      image.alt=`${entry.kind==='fallback'?'Complete page fallback':'Original region'} from ${label} page ${snippet.page}`;
+      figure.append(image);visuals.append(figure);
+    }
+    if(entry.kind==='fallback') {
+      const details=digestNode('details','digest-fallback-pages');details.open=false;
+      details.append(digestNode('summary','','Show complete source pages'),visuals);card.append(details);
+    } else card.append(visuals);
+    panel.append(card);
+  }
+  const notes=digestNode('div','digest-notes');
+  notes.append(digestNode('p','','These on-screen previews are images of PDF regions. The exported PDF retains source PDF objects where possible; explicitly labeled image fallbacks do not have selectable report text. Cropping is not redaction.'));
+  for(const note of data.notes)notes.append(digestNode('p','',note));panel.append(notes);
+}
+
 async function load() {
   manifest=await api('/api/manifest'); if(!manifest) return;
+  $('review').classList.remove('empty-state');
   $('changes-view').disabled=false;
+  $('focus-view').disabled=false;
+  $('focus-view').hidden=false;
+  if(focusState?.session!==manifest.session)focusState=null;
+  if(digestState?.session!==manifest.session)digestState=null;
   const s=manifest.summary; $('count').textContent=s.changed_pairs;
   $('stats').children[0].textContent=`+${s.added_words} added`; $('stats').children[1].textContent=`−${s.removed_words} removed`;
   $('subtitle').textContent=`${manifest.before.label} → ${manifest.after.label}`;
@@ -201,7 +287,8 @@ async function load() {
   for(const [id,path] of [['download-package','package'],['download-pdf','diff']]) { $(id).href=url('/download/'+path+'?session='+manifest.session); $(id).hidden=false; }
   $('download-pdf').textContent=manifest.pdf_export?.layout==='latex'?'Export LaTeX PDF ↗':'Export PDF ↗';
   $('read-pdf').href=url('/view/diff?session='+manifest.session);
-  $('read-pdf').textContent=manifest.pdf_export?.layout==='pages'?'Read comparison PDF ↗':'Read inline diff ↗';
+  $('read-pdf').textContent='Full diff ↗';
+  $('read-pdf').title=manifest.pdf_export?.layout==='pages'?'Open the full original-page comparison PDF':'Open the full prepared inline diff PDF';
   $('read-pdf').hidden=false;
   if(manifest.before.commit) $('before').value=manifest.before.commit;
   if(manifest.after.commit) $('after').value=manifest.after.commit;
@@ -210,10 +297,12 @@ async function load() {
 async function poll() {
   try {
     const state=await api('/api/status'); busy=state.busy;
-    $('status').textContent=state.error||state.message+ (state.monitor?' · Watching for report commits':'');
-    $('status').className=state.error?'error':busy?'busy':'';
+    $('status').textContent=state.error||clientError||(uploading?'Reading your PDFs…':state.message+ (state.monitor?' · Watching for report commits':''));
+    $('status').className=state.error||clientError?'error':busy||uploading?'busy':'';
     $('revisions').hidden=!state.has_repository; $('watch').checked=state.monitor;
-    for(const id of ['compare','latest','swap','open']) $(id).disabled=busy;
+    for(const id of ['compare','latest','swap','open','new-comparison']) $(id).disabled=busy||uploading;
+    if($('start-pdfs')) $('start-pdfs').disabled=busy||uploading;
+    if($('try-demo')) { $('try-demo').hidden=!state.has_demo; $('try-demo').disabled=busy||uploading; }
     if(state.generation!==generation) { generation=state.generation; await versions(); await load(); }
   } catch(e) {error(e);} finally {statusTimer=setTimeout(poll,2000);}
 }
@@ -222,10 +311,48 @@ $('latest').onclick=async()=>{try{await versions(true);await api('/api/compare',
 $('swap').onclick=()=>{const old=$('before').value;$('before').value=$('after').value;$('after').value=old;};
 $('watch').onchange=()=>api('/api/monitor',{enabled:$('watch').checked}).catch(error);
 $('open').onclick=()=>$('file').click();
-$('file').onchange=async()=>{if(!$('file').files.length)return;try{await api('/api/open',$('file').files[0],true);}catch(e){error(e);}finally{$('file').value='';}};
+$('file').onchange=async()=>{if(!$('file').files.length)return;clientError='';try{await api('/api/open',$('file').files[0],true);}catch(e){error(e);}finally{$('file').value='';}};
+function choosePdfs() {
+  $('pdf-error').hidden=true;
+  $('pdf-dialog').showModal();
+}
+$('new-comparison').onclick=choosePdfs;
+$('start-pdfs').onclick=choosePdfs;
+$('pdf-cancel').onclick=()=>$('pdf-dialog').close();
+$('pdf-dialog').oncancel=e=>{if(uploading)e.preventDefault();};
+$('pdf-form').onsubmit=async e=>{
+  e.preventDefault();
+  if(uploading||busy)return;
+  const before=$('before-pdf').files[0], after=$('after-pdf').files[0];
+  const problem=(!before||!after)?'Choose both PDF files.':
+    [before,after].some(f=>!f.name.toLowerCase().endsWith('.pdf'))?'Choose a .pdf file for both versions.':
+    [before,after].some(f=>!f.size||f.size>128*1024*1024)?'Choose two nonempty PDFs up to 128 MB each.':'';
+  if(problem){$('pdf-error').textContent=problem;$('pdf-error').hidden=false;return;}
+  uploading=true;clientError='';$('pdf-error').hidden=true;
+  for(const id of ['before-pdf','after-pdf','pdf-submit','pdf-cancel'])$(id).disabled=true;
+  $('pdf-submit').textContent='Reading PDFs…';
+  try {
+    const query=new URLSearchParams({before_size:String(before.size),before_name:before.name,after_name:after.name});
+    await api('/api/compare-pdfs?'+query,new Blob([before,after]),true);
+    view='diff';
+    $('pdf-dialog').close();
+    $('pdf-form').reset();
+    $('status').textContent='Comparing your PDFs…';$('status').className='busy';
+    // Start polling immediately; do not leave the first upload looking idle.
+    clearTimeout(statusTimer);poll();
+  } catch(e) {
+    $('pdf-error').textContent=e.message||'Could not read these files. Please try again.';
+    $('pdf-error').hidden=false;
+  } finally {
+    uploading=false;
+    for(const id of ['before-pdf','after-pdf','pdf-submit','pdf-cancel'])$(id).disabled=false;
+    $('pdf-submit').textContent='Compare';
+  }
+};
+$('try-demo').onclick=async()=>{clientError='';try{await api('/api/demo',{});clearTimeout(statusTimer);poll();}catch(e){error(e);}};
 $('search').oninput=()=>filterPages(true); $('filter').onchange=()=>filterPages(true); $('zoom').onchange=render;
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render();});
-function move(offset){if(view==='changes')return;const i=visible.findIndex(p=>p.id===selected)+offset;if(i>=0&&i<visible.length){selected=visible[i].id;filterPages();}}
+function move(offset){if(view==='changes'||view==='focus')return;const i=visible.findIndex(p=>p.id===selected)+offset;if(i>=0&&i<visible.length){selected=visible[i].id;filterPages();}}
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
 document.addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(e.key==='ArrowLeft')move(-1);if(e.key==='ArrowRight')move(1);});
 window.addEventListener('resize',()=>{if($('zoom').value==='page')render();});

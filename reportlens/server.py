@@ -9,6 +9,7 @@ import mimetypes
 import os
 import secrets
 import signal
+import tempfile
 import threading
 import uuid
 import webbrowser
@@ -16,6 +17,8 @@ import webbrowser
 from .package import MAX_PACKAGE, save_package
 
 MAX_DIGEST_JSON = 64 * 1024 * 1024
+MAX_FOCUS_JSON = 64 * 1024 * 1024
+MAX_PDF_UPLOAD = 128 * 1024 * 1024
 
 
 class LoopbackHTTPServer(ThreadingHTTPServer):
@@ -32,6 +35,8 @@ def make_server(service, port=0):
     web_root = Path(__file__).parent / "web"
     digest_root = service.root / "digests" / uuid.uuid4().hex
     digest_lock = threading.Lock()
+    focus_root = service.root / "focused" / uuid.uuid4().hex
+    focus_lock = threading.Lock()
 
     def digest_file(session, pdf=False):
         if session not in service.sessions:
@@ -62,6 +67,40 @@ def make_server(service, port=0):
                 temporary = target.with_suffix(".partial.pdf")
                 try:
                     export_digest_pdf(data, temporary)
+                    temporary.replace(target)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            return target
+
+    def focus_file(session, pdf=False):
+        if session not in service.sessions:
+            raise ValueError("Comparison session is unavailable; open a comparison first.")
+        from .focus import build_focused
+        from .focus_export import export_focused_pdf, validate_focused
+        directory, manifest = service.sessions[session]
+        with focus_lock:
+            cache = focus_root / f"{session}-v1"
+            data_file = cache / "focused.json"
+            if not data_file.is_file():
+                data = build_focused(directory, manifest)
+                validate_focused(data)
+                payload = json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
+                if len(payload) > MAX_FOCUS_JSON:
+                    raise ValueError("The original excerpts exceed the 64 MB viewer limit. Use the focus CLI command or Full diff.")
+                cache.mkdir(parents=True, exist_ok=True)
+                temporary = data_file.with_suffix(".partial")
+                temporary.write_bytes(payload)
+                temporary.replace(data_file)
+            if not pdf:
+                return data_file
+            target = cache / "focused.pdf"
+            if not target.is_file():
+                data = json.loads(data_file.read_text(encoding="utf-8"))
+                validate_focused(data)
+                temporary = target.with_suffix(".partial.pdf")
+                try:
+                    # Shareable downloads must not contain this viewer's token.
+                    export_focused_pdf(data, directory, temporary)
                     temporary.replace(target)
                 finally:
                     temporary.unlink(missing_ok=True)
@@ -113,7 +152,8 @@ def make_server(service, port=0):
                     file = web_root / ("index.html" if path == "/" else path[1:])
                     self.respond(file.read_bytes(), {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}[file.suffix])
                 elif path == "/api/status":
-                    self.respond({**service.state, "monitor": service.monitor, "has_repository": bool(service.repo)})
+                    self.respond({**service.state, "monitor": service.monitor, "has_repository": bool(service.repo),
+                                  "has_demo": bool(service.demo_package and service.demo_package.is_file())})
                 elif path == "/api/versions":
                     versions = service.repo.versions(False) if service.repo else []
                     relevant = service.repo.versions() if service.repo else []
@@ -121,6 +161,9 @@ def make_server(service, port=0):
                 elif path == "/api/digest":
                     session = int(parse_qs(urlparse(self.path).query).get("session", [service.state["generation"]])[0])
                     self.respond(digest_file(session).read_bytes())
+                elif path == "/api/focus":
+                    session = int(parse_qs(urlparse(self.path).query).get("session", [service.state["generation"]])[0])
+                    self.respond(focus_file(session).read_bytes())
                 elif path == "/api/manifest":
                     self.respond({**service.manifest, "session": service.state["generation"]} if service.manifest else None)
                 elif path.startswith("/assets/"):
@@ -137,7 +180,9 @@ def make_server(service, port=0):
                     directory, _ = service.sessions[session]
                     if not directory: raise ValueError("No comparison is open")
                     kind = path.rsplit("/", 1)[-1]
-                    if kind == "digest":
+                    if kind == "focus":
+                        self.respond(focus_file(session, pdf=True).read_bytes(), "application/pdf", filename="focused.pdf")
+                    elif kind == "digest":
                         self.respond(digest_file(session, pdf=True).read_bytes(), "application/pdf", filename="changes.pdf")
                     elif kind == "package":
                         file = directory / "download.reportlens"
@@ -159,10 +204,53 @@ def make_server(service, port=0):
             path = urlparse(self.path).path
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                limit = MAX_PACKAGE if path == "/api/open" else 16384
+                limit = MAX_PACKAGE if path == "/api/open" else MAX_PDF_UPLOAD * 2 if path == "/api/compare-pdfs" else 16384
                 if length <= 0 or length > limit:
-                    raise ValueError("Empty or oversized request")
-                if path == "/api/open":
+                    raise ValueError("Choose two PDFs up to 128 MB each." if path == "/api/compare-pdfs" else "Empty or oversized request")
+                if path == "/api/compare-pdfs":
+                    if service.state["busy"]:
+                        raise ValueError("Wait for the current comparison to finish.")
+                    query = parse_qs(urlparse(self.path).query)
+                    try:
+                        before_size = int(query.get("before_size", [""])[0])
+                    except ValueError as error:
+                        raise ValueError("Choose both the Before and After PDF files again.") from error
+                    after_size = length - before_size
+                    if not 0 < before_size <= MAX_PDF_UPLOAD or not 0 < after_size <= MAX_PDF_UPLOAD:
+                        raise ValueError("Choose two nonempty PDFs up to 128 MB each.")
+                    labels = []
+                    for side in ("before", "after"):
+                        label = query.get(side + "_name", [side + ".pdf"])[0].replace("\\", "/").rsplit("/", 1)[-1]
+                        if not label.lower().endswith(".pdf") or len(label) > 1024 or any(ord(c) < 32 for c in label):
+                            raise ValueError("Choose a .pdf file for both Before and After.")
+                        labels.append(label)
+                    uploads = service.root / "uploads"
+                    uploads.mkdir(exist_ok=True)
+                    # The browser sends two raw file streams together, avoiding
+                    # multipart/base64 copies of large reports in memory.
+                    staged = tempfile.TemporaryDirectory(prefix="pdf-", dir=uploads)
+                    try:
+                        paths = [Path(staged.name) / f"{side}.pdf" for side in ("before", "after")]
+                        self.connection.settimeout(60)
+                        for file, size in zip(paths, (before_size, after_size)):
+                            with file.open("wb") as stream:
+                                remaining = size
+                                while remaining:
+                                    chunk = self.rfile.read(min(remaining, 1024 * 1024))
+                                    if not chunk:
+                                        raise ValueError("The PDF upload was interrupted. Choose the files and try again.")
+                                    stream.write(chunk)
+                                    remaining -= len(chunk)
+                        def compare_uploaded(staged=staged):
+                            try:
+                                service.compare_files(*paths, before_label=labels[0], after_label=labels[1], pdf_layout="merged")
+                            finally:
+                                staged.cleanup()
+                        service.execute(compare_uploaded)
+                    except Exception:
+                        staged.cleanup()
+                        raise
+                elif path == "/api/open":
                     if service.state["busy"]: raise ValueError("Wait for the current comparison to finish")
                     uploads = service.root / "uploads"; uploads.mkdir(exist_ok=True)
                     file = uploads / f"{uuid.uuid4().hex}.reportlens"
@@ -186,6 +274,10 @@ def make_server(service, port=0):
                     elif path == "/api/monitor":
                         if not service.repo: raise ValueError("No repository configured")
                         service.monitor = data.get("enabled") is True
+                    elif path == "/api/demo":
+                        if not service.demo_package or not service.demo_package.is_file():
+                            raise ValueError("The example is unavailable in this installation. Choose two PDFs to begin.")
+                        service.execute(lambda: service.open_package(service.demo_package))
                     else:
                         raise ValueError("Unknown action")
                 self.respond({"ok": True})

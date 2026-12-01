@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -121,13 +121,15 @@ def check_gui(binary, package, root, env, replacement_package=None):
     reader.start()
     try:
         url = None
+        startup_output = []
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
             try:
                 line = lines.get(timeout=.5)
             except queue.Empty:
-                require(proc.poll() is None, "Bundled GUI exited before becoming ready")
+                require(proc.poll() is None, "Bundled GUI exited before becoming ready:\n" + "".join(startup_output[-20:]))
                 continue
+            startup_output.append(line)
             if line.startswith("ReportLens is ready: "):
                 url = line.strip().split(": ", 1)[1]
                 break
@@ -139,7 +141,8 @@ def check_gui(binary, package, root, env, replacement_package=None):
             with urlopen(request_url, timeout=15) as response:
                 return response.read()
         viewer_html = get("/")
-        require(b"ReportLens" in viewer_html and b"Changes only" in viewer_html, "Missing bundled changes-only viewer HTML")
+        require(b"ReportLens" in viewer_html and b'id="focus-view"' in viewer_html
+                and b'id="changes-view"' in viewer_html, "Missing bundled original-excerpts/digest viewer controls")
         viewer_script = get("/app.js")
         require(len(viewer_script) > 1000 and b"/api/digest" in viewer_script, "Missing bundled digest JavaScript")
         require(len(get("/style.css")) > 100, "Missing bundled CSS")
@@ -192,7 +195,38 @@ def check_gui(binary, package, root, env, replacement_package=None):
         require(get("/api/digest" + session_query) == old_digest, "Old pinned digest data changed after present")
         require(get("/download/digest" + session_query) == old_digest_pdf, "Old pinned digest PDF changed after present")
         require(get("/download/digest").startswith(b"%PDF-"), "Updated digest PDF is unavailable")
-        for route in ("/api/digest", "/download/digest"):
+        focused = json.loads(get("/api/focus"))
+        require(focused["format"] == "reportlens-focus" and "entries" in focused,
+                "Bundled original-excerpts data is unavailable")
+        require(get("/download/focus").startswith(b"%PDF-"), "Bundled original-excerpts PDF export is unavailable")
+        with zipfile.ZipFile(package) as source:
+            before_pdf, after_pdf = source.read("before.pdf"), source.read("after.pdf")
+        upload_query = urlencode({"before_size": len(before_pdf), "before_name": "earlier draft.pdf",
+                                  "after_name": "later draft.pdf"})
+        upload_url = origin + "/api/compare-pdfs?" + upload_query + "&" + parts.query
+        request = Request(upload_url, data=before_pdf + after_pdf,
+                          headers={"Content-Type": "application/octet-stream", "Origin": origin}, method="POST")
+        with urlopen(request, timeout=15) as response:
+            require(json.load(response)["ok"], "Two-PDF upload was rejected")
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            status = json.loads(get("/api/status"))
+            if not status["busy"]:
+                require(not status["error"], f"Two-PDF comparison failed: {status['error']}")
+                break
+            time.sleep(.1)
+        else:
+            raise RuntimeError("Two-PDF comparison did not finish")
+        uploaded = json.loads(get("/api/manifest"))
+        require(uploaded["session"] > current_manifest["session"], "Two-PDF upload did not activate a fresh comparison")
+        require(uploaded["before"]["label"] == "earlier draft.pdf"
+                and uploaded["after"]["label"] == "later draft.pdf", "Two-PDF upload lost the user's filenames")
+        require(get("/download/before") == before_pdf and get("/download/after") == after_pdf,
+                "Two-PDF upload changed its source reports")
+        require(get("/download/diff").startswith(b"%PDF-") and get("/download/package").startswith(b"PK"),
+                "Two-PDF comparison cannot be exported")
+        require(not any((root / "viewer" / "uploads").iterdir()), "Two-PDF temporary uploads were not removed")
+        for route in ("/api/digest", "/download/digest", "/api/focus", "/download/focus"):
             for suffix, headers in (("?token=wrong", {}), ("?" + parts.query, {"Origin": "https://example.invalid"}),
                                     ("?" + parts.query, {"Host": "example.invalid"})):
                 try:
@@ -200,7 +234,7 @@ def check_gui(binary, package, root, env, replacement_package=None):
                     raise RuntimeError("Digest route accepted an invalid token, origin, or host")
                 except HTTPError as error:
                     require(error.code == 403, "Unexpected digest authorization response")
-        for private_path in ("/api/manifest", "/view/diff", "/api/digest", "/download/digest"):
+        for private_path in ("/api/manifest", "/view/diff", "/api/digest", "/download/digest", "/api/focus", "/download/focus"):
             try:
                 urlopen(origin + private_path, timeout=10)
                 raise RuntimeError("GUI exposed report data without capability token")
@@ -245,7 +279,24 @@ def check_launcher(bundle, root):
             require(b"ReportLens" in response.read(), "Default launch URL does not serve the viewer")
         parts = urlsplit(url)
         with urlopen(f"{parts.scheme}://{parts.netloc}/api/manifest?{parts.query}", timeout=10) as response:
-            require(json.load(response)["pairs"], "Default launcher did not open the public demo")
+            require(json.load(response) is None, "Default launcher skipped the start screen")
+        origin = f"{parts.scheme}://{parts.netloc}"
+        with urlopen(origin + "/api/status?" + parts.query, timeout=10) as response:
+            require(json.load(response)["has_demo"], "Default launcher did not offer its optional example")
+        request = Request(origin + "/api/demo?" + parts.query, data=b"{}",
+                          headers={"Content-Type": "application/json", "Origin": origin}, method="POST")
+        with urlopen(request, timeout=10) as response:
+            require(json.load(response)["ok"], "Optional demo request failed")
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            with urlopen(origin + "/api/status?" + parts.query, timeout=10) as response:
+                status = json.load(response)
+            if not status["busy"]:
+                require(not status["error"], f"Optional demo failed: {status['error']}")
+                break
+            time.sleep(.1)
+        with urlopen(origin + "/api/manifest?" + parts.query, timeout=10) as response:
+            require(json.load(response)["pairs"], "Optional demo did not open")
     finally:
         if sys.platform == "win32" and proc.poll() is None:
             subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"),
@@ -291,6 +342,10 @@ def main():
         if sys.platform == "darwin":
             require(os.access(launcher, os.X_OK), "Mac launcher lost executable permission")
             subprocess.run(["/bin/sh", "-n", str(launcher)], check=True)
+            app = bundle / "ReportLens.app"
+            require(app.is_dir(), "Finder app is missing")
+            subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+            subprocess.run([str(app / "Contents" / "MacOS" / "ReportLens"), "--check"], check=True)
         env = os.environ.copy()
         for name in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"):
             env.pop(name, None)
@@ -374,7 +429,8 @@ def main():
     print("      package GUI/static/assets/downloads/inline-PDF/token checks; AI JSON/present; native package without TeX;")
     print("      digest PDF/HTML/JSON + original copies + overwrite refusal; changed/native/unchanged packages;")
     print("      digest HTTP authorization + immutable sessions across present; Git/PDF snapshots/cache;")
-    print("      unchanged inputs; license/provenance checks; real default launcher with browser probe.")
+    print("      original-excerpts HTTP/PDF; two-PDF GUI upload/compare/export and upload cleanup;")
+    print("      unchanged inputs; license/provenance checks; start screen and optional demo with browser probe.")
 
 
 if __name__ == "__main__":

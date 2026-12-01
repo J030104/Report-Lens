@@ -146,7 +146,7 @@ class DigestJavascriptTests(unittest.TestCase):
 const vm=require('node:vm'),fs=require('node:fs'),nodes=new Map();
 function node(tag='div'){
   const value={tag,children:[],value:'',className:'',textContent:'',replaceChildren(){this.children=[];},
-    append(...items){this.children.push(...items);},setAttribute(){},classList:{toggle(){}},scrollTop:0};
+    append(...items){this.children.push(...items);},setAttribute(){},classList:{toggle(){},remove(){}},scrollTop:0};
   Object.defineProperty(value,'innerHTML',{set(){throw new Error('Unsafe HTML insertion');}});
   return value;
 }
