@@ -20,7 +20,7 @@ AI 助理負責產生比較，你負責閱讀修改、視需要檢查原始頁�
 
 | 完整差異 PDF | 原樣摘錄 PDF | 互動 HTML |
 | --- | --- | --- |
-| [![完整 PDF 的紅刪綠增和上下文](examples/mock-technical-report/output-preview/full-diff.jpg)](examples/mock-technical-report/output-preview/full-diff.pdf) | [![集中摘錄 PDF 保留圖表、公式與原字型](examples/mock-technical-report/output-preview/focused.jpg)](examples/mock-technical-report/output-preview/focused.pdf) | [![離線 HTML 展開公式原頁，並顯示來源頁連結](examples/mock-technical-report/output-preview/interactive.jpg)](examples/mock-technical-report/output-preview/offline-preview.zip) |
+| <a href="examples/mock-technical-report/output-preview/full-diff.pdf"><img src="examples/mock-technical-report/output-preview/full-diff.jpg" width="220" alt="完整 PDF 的紅刪綠增和上下文"></a> | <a href="examples/mock-technical-report/output-preview/focused.pdf"><img src="examples/mock-technical-report/output-preview/focused.jpg" width="220" alt="集中摘錄 PDF 保留圖表、公式與原字型"></a> | <a href="examples/mock-technical-report/output-preview/offline-preview.zip"><img src="examples/mock-technical-report/output-preview/interactive.jpg" width="220" alt="離線 HTML 展開公式原頁，並顯示來源頁連結"></a> |
 | **對 AI 說**<br>「給我整份報告的行內差異，保留完整脈絡。」 | **對 AI 說**<br>「把修改區域集中起來，保留字型、公式、圖表和一點前後文。」 | **對 AI 說**<br>「給我一份能離線閱讀的 HTML，可以展開保留的原頁，也可以跳回完整 PDF。」 |
 | **你會拿到**<br>按報告順序閱讀的完整差異 PDF。LaTeX 的文字修改直接以紅刪、綠增標在正文。 | **你會拿到**<br>一份集中修改片段與來源頁碼的 PDF。可以快速掃過改動，必要時回完整頁核對。 | **你會拿到**<br>可用瀏覽器離線閱讀的摘錄，可展開整頁並跳到來源 PDF。讀者無需安裝 ReportLens。 |
 | [查看完整差異 PDF](examples/mock-technical-report/output-preview/full-diff.pdf) | [查看原樣摘錄 PDF](examples/mock-technical-report/output-preview/focused.pdf) | [下載完整離線示例](examples/mock-technical-report/output-preview/offline-preview.zip) · [HTML 檔案](examples/mock-technical-report/output-preview/focused.html) |
