@@ -6,3 +6,4 @@
 # Local reproduction work is not a public example asset.
 /report-history/
 /regenerated/
+!/output-preview/*.pdf

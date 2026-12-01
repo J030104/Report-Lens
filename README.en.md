@@ -18,25 +18,16 @@ ReportLens does not include or contact an AI model.
 
 ## Tell your writing AI what you need
 
-One fictional **Edge Sensor Recorder** report, two revisions, four real outputs
-from ReportLens v0.3.0. All data is synthetic. The illustration above
-shows the workflow; the previews below are actual PDF renders and an HTML browser capture.
+Three real outputs from two revisions of the fictional **Edge Sensor Recorder** report. All data is synthetic. Select a preview to get the complete example.
 
-| Review the whole report | Skip to this revision |
-| --- | --- |
-| **“After updating the buffer and test results, show me the full inline diff.”** | **“Collect only this revision's changes, with a little context.”** |
-| [![Actual full inline diff](examples/mock-technical-report/previews/full.png)](examples/mock-technical-report/artifacts/full-inline-diff.pdf) | [![Actual changes-only digest](examples/mock-technical-report/previews/digest.png)](examples/mock-technical-report/digest/digest.pdf) |
-| AI compares the committed LaTeX versions and returns a report with red deletions and green additions. [View full PDF](examples/mock-technical-report/artifacts/full-inline-diff.pdf). | AI returns focused excerpts and source-page references. [View full digest PDF](examples/mock-technical-report/digest/digest.pdf). |
-| **Check diagrams and tables** | **Share the review** |
-| **“Show me exactly what changed in the latency chart, workflow and results table.”** | **“Prepare files I can give my supervisor to review.”** |
-| [![Complete old and new latency charts](examples/mock-technical-report/previews/visuals.png)](examples/mock-technical-report/artifacts/visual-review.pdf) | [![Actual offline HTML digest in a browser](examples/mock-technical-report/previews/share.png)](examples/mock-technical-report/digest/digest.html) |
-| AI returns complete old/new visuals with original-page links. [View all three comparisons](examples/mock-technical-report/artifacts/visual-review.pdf). | AI hands back a [normal PDF](examples/mock-technical-report/artifacts/full-inline-diff.pdf) and optional [interactive package](examples/mock-technical-report/artifacts/comparison.reportlens). An [offline HTML digest](examples/mock-technical-report/digest/digest.html) is also available; only the package needs ReportLens. |
+| Full diff PDF | Original excerpts PDF | Interactive HTML |
+| --- | --- | --- |
+| [![Full PDF with red deletions, green additions and surrounding text](examples/mock-technical-report/output-preview/full-diff.jpg)](examples/mock-technical-report/output-preview/full-diff.pdf) | [![Focused PDF with the original chart, formula and typography](examples/mock-technical-report/output-preview/focused.jpg)](examples/mock-technical-report/output-preview/focused.pdf) | [![Offline HTML with an expanded formula page and a source-page link](examples/mock-technical-report/output-preview/interactive.jpg)](examples/mock-technical-report/output-preview/offline-preview.zip) |
+| **Ask your AI**<br>“Show me the full inline diff so I can read each change in context.” | **Ask your AI**<br>“Collect the changed regions with a little context. Keep the original fonts, formulas and figures.” | **Ask your AI**<br>“Give me an offline HTML review where I can expand retained pages and jump to the full PDF.” |
+| **You get**<br>A complete diff PDF in report order. In a native LaTeX diff, red deletions and green additions appear directly in the report. | **You get**<br>A PDF that puts changed regions and source-page references together, so you can scan the edits and return to a complete page. | **You get**<br>An offline browser review with expandable complete pages and links back to the source PDFs. Readers can open it without ReportLens. |
+| [Open the full diff PDF](examples/mock-technical-report/output-preview/full-diff.pdf) | [Open the original excerpts PDF](examples/mock-technical-report/output-preview/focused.pdf) | [Download the complete offline example](examples/mock-technical-report/output-preview/offline-preview.zip) · [HTML file](examples/mock-technical-report/output-preview/focused.html) |
 
-**Try all four cases:** [download the complete offline demo](examples/mock-technical-report/mock-technical-report.zip),
-extract it and open `index.html` for a compact four-tab walkthrough. Read the offline HTML digest in a browser; share the whole output folder or ZIP to preserve links back to the complete PDFs.
-[Before PDF](examples/mock-technical-report/artifacts/before.pdf) · [After PDF](examples/mock-technical-report/artifacts/after.pdf) ·
-[Source, exact workflow and results](examples/mock-technical-report/README.md).
-The assistant needs access to your files and tools; ReportLens itself does not write or judge the report.
+**Upcoming feature preview.** The original excerpts PDF and this interactive HTML are outside the v0.3.0 downloads. The example keeps 7 cropped regions and 5 complete pages to preserve formulas and changes that could not be located precisely. HTML shows images of the original regions. Extract the ZIP, open `focused.html`, and keep the source PDFs beside it for working page links.
 
 Start from two PDFs or report versions in Git. Your AI can keep the same viewer
 updated as you write; a running viewer can also watch new local report commits.

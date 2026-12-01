@@ -16,24 +16,16 @@ AI 助理負責產生比較，你負責閱讀修改、視需要檢查原始頁�
 
 ## 寫報告時，直接對你的 AI 說
 
-同一份虛構的 **Edge Sensor Recorder 技術報告**，兩個版本、四種真實成果，
-全部由 ReportLens v0.3.0 產生。數據皆為合成資料；上方是流程示意圖，下方是實際 PDF 與 HTML 畫面。
+同一份虛構的 **Edge Sensor Recorder** 技術報告，三種實際輸出。數據皆為合成資料，點圖片可看完整成果。
 
-| 看完整報告 | 只看這次修改 |
-| --- | --- |
-| **「更新緩衝區和測試結果後，讓我看整份報告的 inline diff。」** | **「把這次修改集中起來，保留一點前後文就好。」** |
-| [![實際完整行內差異](examples/mock-technical-report/previews/full.png)](examples/mock-technical-report/artifacts/full-inline-diff.pdf) | [![實際 Changes only 摘要](examples/mock-technical-report/previews/digest.png)](examples/mock-technical-report/digest/digest.pdf) |
-| AI 比較已提交的 LaTeX 版本，交回紅刪、綠增並列的報告。[查看完整 PDF](examples/mock-technical-report/artifacts/full-inline-diff.pdf)。 | AI 交回局部修改與來源頁碼，省去翻找未改段落。[查看完整摘要 PDF](examples/mock-technical-report/digest/digest.pdf)。 |
-| **核對圖表** | **交給別人審閱** |
-| **「這次延遲圖、流程圖和結果表格，分別改了什麼？」** | **「整理成可以交給老師審閱的檔案。」** |
-| [![完整的新舊延遲結果圖](examples/mock-technical-report/previews/visuals.png)](examples/mock-technical-report/artifacts/visual-review.pdf) | [![實際離線 HTML 摘要畫面](examples/mock-technical-report/previews/share.png)](examples/mock-technical-report/digest/digest.html) |
-| AI 交回完整 old/new 圖表，並附原頁入口。[查看三組完整比較](examples/mock-technical-report/artifacts/visual-review.pdf)。 | AI 交回[一般閱讀器可開的 PDF](examples/mock-technical-report/artifacts/full-inline-diff.pdf)，以及可選的[互動比較包](examples/mock-technical-report/artifacts/comparison.reportlens)。也可交回[離線 HTML 摘要](examples/mock-technical-report/digest/digest.html)；只有比較包需要 ReportLens。 |
+| 完整差異 PDF | 原樣摘錄 PDF | 互動 HTML |
+| --- | --- | --- |
+| [![完整 PDF 的紅刪綠增和上下文](examples/mock-technical-report/output-preview/full-diff.jpg)](examples/mock-technical-report/output-preview/full-diff.pdf) | [![集中摘錄 PDF 保留圖表、公式與原字型](examples/mock-technical-report/output-preview/focused.jpg)](examples/mock-technical-report/output-preview/focused.pdf) | [![離線 HTML 展開公式原頁，並顯示來源頁連結](examples/mock-technical-report/output-preview/interactive.jpg)](examples/mock-technical-report/output-preview/offline-preview.zip) |
+| **對 AI 說**<br>「給我整份報告的行內差異，保留完整脈絡。」 | **對 AI 說**<br>「把修改區域集中起來，保留字型、公式、圖表和一點前後文。」 | **對 AI 說**<br>「給我一份能離線閱讀的 HTML，可以展開保留的原頁，也可以跳回完整 PDF。」 |
+| **你會拿到**<br>按報告順序閱讀的完整差異 PDF。LaTeX 的文字修改直接以紅刪、綠增標在正文。 | **你會拿到**<br>一份集中修改片段與來源頁碼的 PDF。可以快速掃過改動，必要時回完整頁核對。 | **你會拿到**<br>可用瀏覽器離線閱讀的摘錄，可展開整頁並跳到來源 PDF。讀者無需安裝 ReportLens。 |
+| [查看完整差異 PDF](examples/mock-technical-report/output-preview/full-diff.pdf) | [查看原樣摘錄 PDF](examples/mock-technical-report/output-preview/focused.pdf) | [下載完整離線示例](examples/mock-technical-report/output-preview/offline-preview.zip) · [HTML 檔案](examples/mock-technical-report/output-preview/focused.html) |
 
-**一次看四個情境：**[下載完整離線示例](examples/mock-technical-report/mock-technical-report.zip)，
-解壓後開啟 `index.html`，用四個橫向分頁切換。離線 HTML 摘要可直接用瀏覽器閱讀；若要保留來源 PDF 回跳，請分享完整資料夾或 ZIP。
-[修改前 PDF](examples/mock-technical-report/artifacts/before.pdf) · [修改後 PDF](examples/mock-technical-report/artifacts/after.pdf) ·
-[源檔、實際操作與結果](examples/mock-technical-report/README.md)。
-你的 AI 助理需能存取檔案並執行工具；ReportLens 本身不負責撰寫或判斷報告內容。
+**新版預覽**：原樣摘錄 PDF 與這份互動 HTML 尚未包含在 v0.3.0 下載版。範例有 7 個局部摘錄及 5 個完整保留頁，避免裁斷公式或漏掉難以定位的修改。HTML 使用原樣圖片。下載 ZIP 後請完整解壓，開啟 `focused.html`，並將來源 PDF 放在同一資料夾，讓跳頁可用。
 
 你可以從兩份 PDF 或 Git 中的報告版本開始。AI 可在寫作時持續更新同一個檢視視窗；
 持續執行的檢視程式也能監看本機新增的報告 commit。ReportLens 使用唯讀快照，
