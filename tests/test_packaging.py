@@ -35,7 +35,7 @@ class SourceLauncherTests(TestCase):
                 with self.assertRaises(SystemExit) as result:
                     bootstrap.main()
             self.assertEqual(result.exception.code, 0)
-            self.assertEqual(run.call_args_list[1].args[0], [str(python), "-m", "pip", "install", "-e", str(root)])
+            self.assertEqual(run.call_args_list[2].args[0], [str(python), "-m", "pip", "install", "-e", str(root)])
             arguments = call.call_args.args[0]
             self.assertEqual(arguments[:4], [str(python), "-m", "reportlens", "gui"])
             self.assertIn("--demo-package", arguments)
@@ -59,9 +59,40 @@ class SourceLauncherTests(TestCase):
             root = Path(temporary)
             self.fixture(root)
             with patch.object(bootstrap, "ROOT", root), patch.object(bootstrap.sys, "argv", ["launcher"]), \
-                    patch.object(bootstrap.subprocess, "run", side_effect=[subprocess.CompletedProcess([], 0), subprocess.CalledProcessError(1, "pip")]):
+                    patch.object(bootstrap.subprocess, "run", side_effect=[subprocess.CompletedProcess([], 0), subprocess.CompletedProcess([], 0), subprocess.CalledProcessError(1, "pip")]):
                 with self.assertRaises(subprocess.CalledProcessError):
                     bootstrap.main()
+            self.assertFalse((root / ".venv" / "reportlens-source-install.json").exists())
+
+    def test_existing_environment_without_pip_is_seeded_before_install(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            python = self.fixture(root)
+            outcomes = [subprocess.CompletedProcess([], code) for code in (0, 1, 0, 0)]
+            with patch.object(bootstrap, "ROOT", root), patch.object(bootstrap.sys, "argv", ["launcher"]), \
+                    patch.object(bootstrap.subprocess, "run", side_effect=outcomes) as run, \
+                    patch.object(bootstrap.subprocess, "call", return_value=0), \
+                    patch.object(bootstrap.venv.EnvBuilder, "create") as create:
+                with self.assertRaises(SystemExit) as result:
+                    bootstrap.main()
+            self.assertEqual(result.exception.code, 0)
+            self.assertEqual(run.call_args_list[2].args[0], [str(python), "-m", "ensurepip", "--upgrade"])
+            self.assertEqual(run.call_args_list[3].args[0], [str(python), "-m", "pip", "install", "-e", str(root)])
+            self.assertTrue((root / ".venv" / "reportlens-source-install.json").is_file())
+            create.assert_not_called()
+
+    def test_failed_pip_seed_does_not_launch_or_mark_environment_ready(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root)
+            outcomes = [subprocess.CompletedProcess([], 0), subprocess.CompletedProcess([], 1),
+                        subprocess.CalledProcessError(1, "ensurepip")]
+            with patch.object(bootstrap, "ROOT", root), patch.object(bootstrap.sys, "argv", ["launcher"]), \
+                    patch.object(bootstrap.subprocess, "run", side_effect=outcomes), \
+                    patch.object(bootstrap.subprocess, "call") as launch:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    bootstrap.main()
+            launch.assert_not_called()
             self.assertFalse((root / ".venv" / "reportlens-source-install.json").exists())
 
     def test_incompatible_existing_environment_is_preserved(self):

@@ -29,6 +29,11 @@ def main():
     except (OSError, ValueError):
         installed = None
     if installed != identity:
+        pip = subprocess.run([str(python), "-m", "pip", "--version"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        if pip.returncode:
+            print("Preparing pip in ReportLens's existing local environment...", flush=True)
+            subprocess.run([str(python), "-m", "ensurepip", "--upgrade"], check=True)
         print("Installing ReportLens and its PDF libraries (internet required on first launch)...", flush=True)
         subprocess.run([str(python), "-m", "pip", "install", "-e", str(ROOT)], check=True)
         marker.write_text(json.dumps(identity) + "\n", encoding="utf-8")
