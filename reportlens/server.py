@@ -110,6 +110,26 @@ def make_server(service, port=0):
         def log_message(self, *_):
             pass  # Do not put capability tokens in access logs.
 
+        def read_body(self, size):
+            chunk = self.rfile.read(size)
+            self.unread_body -= len(chunk)
+            return chunk
+
+        def discard_body(self):
+            # Closing a socket with unread request bytes can reset the client's
+            # connection on Windows and hide our actionable JSON error. Drain
+            # small rejected requests, bounded in both bytes and time.
+            remaining = getattr(self, "unread_body", 0)
+            if not 0 < remaining <= 1024 * 1024:
+                return
+            self.connection.settimeout(.5)
+            try:
+                while self.unread_body:
+                    if not self.read_body(min(self.unread_body, 65536)):
+                        break
+            except (OSError, TimeoutError):
+                pass
+
         def respond(self, data, mime="application/json", status=200, filename=None, inline=False):
             if not isinstance(data, bytes):
                 data = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -200,7 +220,13 @@ def make_server(service, port=0):
                 self.respond({"error": str(error)}, status=400)
 
         def do_POST(self):
-            if not self.authorized(): return
+            try:
+                self.unread_body = max(0, int(self.headers.get("Content-Length", "0")))
+            except ValueError:
+                self.unread_body = 0
+            if not self.authorized():
+                self.discard_body()
+                return
             path = urlparse(self.path).path
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -236,7 +262,7 @@ def make_server(service, port=0):
                             with file.open("wb") as stream:
                                 remaining = size
                                 while remaining:
-                                    chunk = self.rfile.read(min(remaining, 1024 * 1024))
+                                    chunk = self.read_body(min(remaining, 1024 * 1024))
                                     if not chunk:
                                         raise ValueError("The PDF upload was interrupted. Choose the files and try again.")
                                     stream.write(chunk)
@@ -257,7 +283,7 @@ def make_server(service, port=0):
                     with file.open("wb") as stream:
                         remaining = length
                         while remaining:
-                            chunk = self.rfile.read(min(remaining, 1024*1024))
+                            chunk = self.read_body(min(remaining, 1024*1024))
                             if not chunk: raise ValueError("Incomplete upload")
                             stream.write(chunk); remaining -= len(chunk)
                     def open_uploaded():
@@ -265,7 +291,7 @@ def make_server(service, port=0):
                         finally: file.unlink(missing_ok=True)
                     service.execute(open_uploaded)
                 else:
-                    data = json.loads(self.rfile.read(length))
+                    data = json.loads(self.read_body(length))
                     if path == "/api/compare":
                         before, after = data.get("before"), data.get("after")
                         if before is not None and not isinstance(before, str) or after is not None and not isinstance(after, str):
@@ -282,6 +308,7 @@ def make_server(service, port=0):
                         raise ValueError("Unknown action")
                 self.respond({"ok": True})
             except Exception as error:
+                self.discard_body()
                 self.respond({"error": str(error)}, status=400)
 
     server = LoopbackHTTPServer(("127.0.0.1", port), Handler)

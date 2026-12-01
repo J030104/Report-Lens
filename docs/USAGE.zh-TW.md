@@ -86,8 +86,14 @@ Mac App 會管理本機檢視程式；結束時選擇 **ReportLens → Quit Repo
 
 ### 從原始碼安裝
 
-需具備 **Python 3.11+** 與 Git。命令會安裝你 checkout 的來源版本；候選版程式
-發布後，公開 main 才會包含新功能。不需啟用虛擬環境，也不需更改 PowerShell 政策。
+先安裝 **Python 3.11+**，再 clone 或解壓縮候選版原始碼。在 checkout 根目錄，
+Mac 雙擊 `Start-ReportLens.command`，Windows 雙擊 `Start-ReportLens.cmd`。
+首次啟動會建立或沿用 `.venv` 並安裝 PDF 函式庫，因此需要網路；之後會重用已安裝
+的環境，可離線啟動，除非 checkout 路徑或依賴設定改變。請保持啟動器的終端機執行，
+Ctrl+C 可停止檢視程式。不需啟用虛擬環境，也不需更改 PowerShell 政策。
+
+這些啟動器屬於 v0.4.0 候選版，程式發布後公開 main 才會包含。若要手動設定，
+可使用下方命令；clone 命令需要 Git，也可改用下載的原始碼 ZIP。
 
 macOS 或 Linux：
 

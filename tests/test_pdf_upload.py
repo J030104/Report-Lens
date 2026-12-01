@@ -1,6 +1,7 @@
 """First-time users can compare their own PDFs through the local browser API."""
 import json
 import socket
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import threading
@@ -98,6 +99,23 @@ class PdfUploadTests(unittest.TestCase):
                 self.post()
             self.assertEqual(caught.exception.code, 400)
         self.assertEqual(self.service.state['generation'], 0)
+
+    def test_rejected_upload_is_consumed_before_returning_error(self):
+        # Exercise the handler seam: Windows can reset the socket if it closes
+        # with unread upload bytes, even after the error response was written.
+        handler = object.__new__(self.server.RequestHandlerClass)
+        body = b'not a pair of PDFs'
+        handler.headers = {'Content-Length': str(len(body))}
+        handler.path = '/api/compare-pdfs?before_size=0'
+        handler.rfile = BytesIO(body)
+        handler.connection = type('Connection', (), {'settimeout': lambda *_: None})()
+        handler.authorized = lambda: True
+        responses = []
+        handler.respond = lambda data, **kwargs: responses.append((data, kwargs, handler.rfile.tell()))
+        handler.do_POST()
+        self.assertEqual(responses[0][1]['status'], 400)
+        self.assertEqual(responses[0][2], len(body))
+        self.assertEqual(handler.unread_body, 0)
 
     def test_pdf_upload_requires_viewer_token(self):
         with self.assertRaises(HTTPError) as caught:

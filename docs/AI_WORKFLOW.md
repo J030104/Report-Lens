@@ -46,7 +46,9 @@ The distributions bundle Python and the PDF libraries, but not a browser, Git,
 TeX, latexdiff or Perl. The builds are unsigned/not notarized; follow the OS's
 normal approval flow and the archive's `GETTING_STARTED.txt`.
 
-For source installation, use the OS-specific, no-activation commands in the
+For source installation, the v0.4.0 candidate includes double-click launchers
+that prepare the local `.venv` with Python 3.11+ and internet on first launch.
+Manual OS-specific commands and later offline launches are covered in the
 [usage guide](USAGE.md#install-from-source). Use `.venv/bin/python -m reportlens`
 on Mac/Linux or `.\.venv\Scripts\python.exe -m reportlens` on Windows from the
 checkout. The commands below use `reportlens` as shorthand for that entry or the

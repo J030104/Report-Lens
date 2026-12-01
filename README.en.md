@@ -42,6 +42,10 @@ Digest extraction is heuristic: tables may be split into regions. Check the orig
 **Original excerpts** and a Mac `ReportLens.app`; these changes are not in the
 stable v0.3.0 downloads below. [Candidate setup and source installation](docs/USAGE.md#get-reportlens).
 
+With Python 3.11+ installed, candidate source users can double-click
+`Start-ReportLens.command` (Mac) or `Start-ReportLens.cmd` (Windows); first launch
+installs the dependencies with internet access, then later launches reuse them offline.
+
 Download the stable **v0.3.0** build for your computer:
 
 - [macOS — Apple silicon](https://github.com/J030104/Report-Lens/releases/download/v0.3.0/ReportLens-0.3.0-macos-arm64.tar.gz)

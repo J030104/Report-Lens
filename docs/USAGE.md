@@ -93,9 +93,17 @@ must first be saved as unlocked copies in a PDF application you trust.
 
 ### Install from source
 
-Use **Python 3.11+** and Git. The commands install the source revision you checked
-out; public main does not gain candidate features until that code is published.
-You do not need to activate a virtual environment or change PowerShell policy.
+Install **Python 3.11+**, then clone or extract the candidate source. Double-click
+`Start-ReportLens.command` on Mac or `Start-ReportLens.cmd` on Windows in the
+checkout root. The first launch creates or reuses `.venv` and installs the PDF
+libraries, so it needs internet access. Later launches reuse the installed
+environment and work offline unless the checkout location or dependency setup
+changes. Keep the launcher terminal running; Ctrl+C stops the viewer. No virtual-
+environment activation or PowerShell policy change is needed.
+
+These launchers are in the v0.4.0 candidate; public main gains them when that code
+is published. To set up manually, use the commands below. Git is needed for the
+clone command; a downloaded source ZIP also works.
 
 macOS or Linux:
 

@@ -39,6 +39,9 @@ AI 助理負責產生比較，你負責閱讀修改、視需要檢查原始頁�
 與 Mac 的 `ReportLens.app`；下方 v0.3.0 穩定版下載尚未包含這些改動。
 [候選版與原始碼安裝方式](docs/USAGE.zh-TW.md#取得-reportlens)。
 
+已安裝 Python 3.11+ 時，也可在候選版原始碼雙擊 Mac 的 `Start-ReportLens.command`
+或 Windows 的 `Start-ReportLens.cmd`；首次需連網安裝依賴，之後重用環境離線啟動。
+
 下載適合你電腦的 **v0.3.0 穩定版**：
 
 - [macOS — Apple silicon](https://github.com/J030104/Report-Lens/releases/download/v0.3.0/ReportLens-0.3.0-macos-arm64.tar.gz)
