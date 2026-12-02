@@ -5,7 +5,7 @@ Build on the native target, with Python 3.11+ (release CI uses 3.13):
 ```sh
 python -m pip install . pyinstaller==6.22.3
 python packaging/build.py --platform macos-arm64
-python packaging/smoke.py dist/ReportLens-0.3.0-macos-arm64.tar.gz
+python packaging/smoke.py dist/ReportLens-0.4.0-macos-arm64.tar.gz
 ```
 
 Use `macos-x64` on Intel Mac or `windows-x64` on x64 Windows.
@@ -29,8 +29,22 @@ its `LICENSE.txt` and any `NOTICE*` files are copied to `licenses/OpenSSL-static
 and its OpenSSL version and notice paths are recorded in `BUILD_INFO.json`.
 The Intel archive smoke checks these files are present.
 
+Mac builds also need Apple's command-line tools (`clang` and `codesign`). They
+compile the small Cocoa launcher in `macos_launcher.m`. `ReportLens.app` contains
+the entire Python-free runtime, example, notices and build metadata; users can move
+that app alone to Applications. It opens a blank start screen with **Compare PDFs**
+and **Try an example**, and its menu can reopen the browser or quit the local
+server. Startup failures produce a visible dialog and a private user-data log.
+There is no Developer ID signing or notarization step. The build verifies its
+ad-hoc app signature, which does not establish publisher identity.
+
+The root `reportlens` shell wrapper retains normal CLI use and needs the adjacent
+app. It uses shell builtins to resolve the app in paths containing spaces or
+Unicode, including with an empty PATH. `Start-ReportLens.command` remains a
+terminal-based fallback. Windows keeps the onedir executable and `.cmd` launcher.
+
 This is an onedir
-PyInstaller bundle, not a Python-free source ZIP. `dist/` receives the archive;
+PyInstaller runtime, not a Python-free source ZIP. `dist/` receives the archive;
 `build/portable/` retains the corresponding folder for inspection. Mac tarballs
 preserve the executable permissions and symlinks required by PyInstaller. Always
 smoke-test the *extracted archive*, including in a path containing spaces.
@@ -39,7 +53,7 @@ When the host already has Git, `pdflatex`, `latexdiff` and Perl, also test real
 native compilation from the extracted executable using public synthetic reports:
 
 ```sh
-python packaging/native_smoke.py dist/ReportLens-0.3.0-macos-arm64.tar.gz --report output/packaging-native.json
+python packaging/native_smoke.py dist/ReportLens-0.4.0-macos-arm64.tar.gz --report output/packaging-native.json
 ```
 
 This optional host check covers public garden prose/table/figure edits plus
@@ -50,18 +64,26 @@ only to inspect the resulting PDFs.
 
 The smoke script removes Python-related environment variables and puts an empty
 directory on PATH for PDF comparisons, all supported PDF-only export layouts,
-existing native-LaTeX package viewing/export, HTTP resources/downloads, inline PDF bytes/disposition, token
+existing native-LaTeX package viewing/CLI export, HTTP resources/package saving, inline PDF bytes/disposition, token
 checks and the AI JSON/present flow. Digest checks exercise changed/unchanged/native
-packages, PDF/HTML/JSON outputs, offline links, overwrite refusal, authenticated
-GUI exports, current-data refresh after present and immutable old sessions.
+packages, CLI PDF/HTML/JSON outputs, offline links, overwrite refusal,
+authenticated GUI JSON, current-data refresh after present and immutable old sessions.
 Its separate Git/PDF phase restores PATH to exercise Git snapshots and
-caching in the frozen executable. The script does not automate browser controls,
+caching in the frozen executable. It also exercises the new two-PDF GUI upload,
+filename retention, inline comparison reading/package saving, temporary-upload cleanup, original excerpts,
+blank start screen and optional example. Mac app checks include its container
+signature and executable/resource lookup; the terminal launcher uses a harmless
+browser probe. The script does not automate actual Finder/browser controls,
 installer security dialogs, or LaTeX compilation from the frozen executable.
+The viewer has no PDF export/download controls; all five removed PDF download
+routes are checked for 404 responses. Inline full/source PDF reading, package
+saving and CLI export/focus/digest generation remain covered.
 
 `.github/workflows/build.yml` can be run manually before release. The release
 workflow only accepts a tag matching `pyproject.toml`, runs the source/native
 LaTeX tests, then all three build/smoke jobs, and publishes all three archives plus
-checksums after every gate passes. Push `v0.3.0` to publish; for a manual retry,
+checksums after every gate passes. Push the matching new version tag to publish;
+for a manual retry,
 select the same tag as the workflow ref. Do not reuse a published version tag.
 If publication fails after draft creation, inspect the draft/assets before retry.
 

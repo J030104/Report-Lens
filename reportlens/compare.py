@@ -15,10 +15,14 @@ import unicodedata
 
 import pdfplumber
 import pypdfium2 as pdfium
+from pdfminer.pdfdocument import PDFEncryptionError, PDFException, PDFPasswordIncorrect
 from PIL import Image, ImageChops, ImageDraw
 
 PDF_LOCK = threading.RLock()  # PDFium must not be called concurrently.
 SCALE = 1.6
+# Older supported pdfplumber versions expose pdfminer exceptions directly;
+# newer versions wrap document-open errors in PdfminerException.
+PDF_READ_ERRORS = (PDFException, getattr(pdfplumber.pdf, "PdfminerException", PDFException))
 
 
 def normalize(text):
@@ -26,6 +30,25 @@ def normalize(text):
 
 
 def extract(path):
+    try:
+        return _extract(path)
+    except PDF_READ_ERRORS as error:
+        # pdfplumber wraps failures while opening a document, but pdfminer can
+        # also raise directly while parsing its pages. Keep both input errors
+        # at the same ValueError boundary used by the CLI and viewer.
+        cause = error.args[0] if error.args and isinstance(error.args[0], BaseException) else error
+        if isinstance(cause, (PDFPasswordIncorrect, PDFEncryptionError)):
+            raise ValueError(
+                f"Cannot read PDF '{Path(path).name}': it is password-protected or uses unsupported encryption. "
+                "Open it in a PDF reader and save an unlocked copy, then try again."
+            ) from error
+        raise ValueError(
+            f"Cannot read PDF '{Path(path).name}': it is damaged or is not a valid PDF. "
+            "Open it in a PDF reader and save a fresh copy, then try again."
+        ) from error
+
+
+def _extract(path):
     pages = []
     with pdfplumber.open(path) as doc:
         for number, page in enumerate(doc.pages):

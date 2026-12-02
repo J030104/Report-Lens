@@ -25,7 +25,7 @@ AI 助理負責產生比較，你負責閱讀修改、視需要檢查原始頁�
 | **你會拿到**<br>按報告順序閱讀的完整差異 PDF。LaTeX 的文字修改直接以紅刪、綠增標在正文。 | **你會拿到**<br>一份集中修改片段與來源頁碼的 PDF。可以快速掃過改動，必要時回完整頁核對。 | **你會拿到**<br>可用瀏覽器離線閱讀的摘錄，可展開整頁並跳到來源 PDF。讀者無需安裝 ReportLens。 |
 | [查看完整差異 PDF](examples/mock-technical-report/output-preview/full-diff.pdf) | [查看原樣摘錄 PDF](examples/mock-technical-report/output-preview/focused.pdf) | [下載完整離線示例](examples/mock-technical-report/output-preview/offline-preview.zip) · [HTML 檔案](examples/mock-technical-report/output-preview/focused.html) |
 
-**新版預覽**：原樣摘錄 PDF 與這份互動 HTML 尚未包含在 v0.3.0 下載版。範例有 7 個局部摘錄及 5 個完整保留頁，避免裁斷公式或漏掉難以定位的修改。HTML 使用原樣圖片。下載 ZIP 後請完整解壓，開啟 `focused.html`，並將來源 PDF 放在同一資料夾，讓跳頁可用。
+範例有 7 個局部摘錄及 5 個完整保留頁，避免裁斷公式或漏掉難以定位的修改。HTML 使用原樣圖片。下載 ZIP 後請完整解壓，開啟 `focused.html`，並將來源 PDF 放在同一資料夾，讓跳頁可用。
 
 你可以從兩份 PDF 或 Git 中的報告版本開始。AI 可在寫作時持續更新同一個檢視視窗；
 持續執行的檢視程式也能監看本機新增的報告 commit。ReportLens 使用唯讀快照，
@@ -33,28 +33,32 @@ AI 助理負責產生比較，你負責閱讀修改、視需要檢查原始頁�
 
 ## 開始使用
 
-下載適合你電腦的 **v0.3.0 穩定版**：
+下載適合你電腦的 **v0.4.0**：
 
-- [macOS — Apple silicon](https://github.com/J030104/Report-Lens/releases/download/v0.3.0/ReportLens-0.3.0-macos-arm64.tar.gz)
-- [macOS — Intel](https://github.com/J030104/Report-Lens/releases/download/v0.3.0/ReportLens-0.3.0-macos-x64.tar.gz)
-- [Windows — x64](https://github.com/J030104/Report-Lens/releases/download/v0.3.0/ReportLens-0.3.0-windows-x64.zip)
+- [macOS — Apple silicon](https://github.com/J030104/Report-Lens/releases/download/v0.4.0/ReportLens-0.4.0-macos-arm64.tar.gz)
+- [macOS — Intel](https://github.com/J030104/Report-Lens/releases/download/v0.4.0/ReportLens-0.4.0-macos-x64.tar.gz)
+- [Windows — x64](https://github.com/J030104/Report-Lens/releases/download/v0.4.0/ReportLens-0.4.0-windows-x64.zip)
 
-1. 完整解壓縮，並將資料夾內的檔案保留在一起。
-2. 在 Mac 開啟 `Start-ReportLens.command`，或在 Windows 開啟 `Start-ReportLens.cmd`，
-   試用虛構花園報告的示範。請保持終端機視窗執行。
-3. 選擇 **Open comparison**，載入 AI 助理或協作者提供的 `.reportlens` 比較包。
+1. 完整解壓縮。Mac 開啟 `ReportLens.app`，也可將 App 移至「應用程式」。
+   Windows 請保留整個資料夾，開啟 `Start-ReportLens.cmd`，並保持終端機視窗執行。
+2. 選 **Compare PDFs**，分別選取 **Before PDF** 與 **After PDF**，再選 **Compare**。
+   **Try an example** 可先試用隨附的虛構報告。
+3. 用 **Original excerpts**、**Full diff** 或 Before／After／Diff 閱讀結果。
+   **Save .reportlens** 儲存互動比較；**Open comparison** 載入別人提供的比較包。
 
-下載檔案已包含 Python 與 PDF 函式庫。檢視比較包或比較 PDF 只需另外具備瀏覽器；
-Git／LaTeX 工作流程則需要額外工具。這些版本未經簽署，Mac 版本也未經公證，
-作業系統可能要求你在首次啟動時允許執行。
-選擇 **Changes only** 可專注閱讀修改；選擇 **Read inline diff** 則可閱讀完整差異報告。
+可攜下載已包含 Python 與 PDF 函式庫，另需具備瀏覽器；Git／LaTeX 來源比較需額外工具。
+這些版本未經簽署，Mac 也未經公證，作業系統可能要求你在首次啟動時允許執行。
+分享用的 PDF／HTML 請交由 AI 或 CLI 產生。
 
+已安裝 Python 3.11+ 時，也可在原始碼雙擊 Mac 的 `Start-ReportLens.command`
+或 Windows 的 `Start-ReportLens.cmd`。首次需連網安裝依賴，之後重用已安裝的環境離線啟動。
 [完整安裝、功能與分享說明](docs/USAGE.zh-TW.md) ·
-[v0.3.0 版本說明](https://github.com/J030104/Report-Lens/releases/tag/v0.3.0)
+[v0.4.0 版本說明](https://github.com/J030104/Report-Lens/releases/tag/v0.4.0)
 
 **給 AI 助理：**[指令與持續檢視工作流程（英文）](docs/AI_WORKFLOW.md)。
 
-分享 `.reportlens` 比較包就是分享兩份完整報告，包含沒有修改的頁面。
+分享 `.reportlens` 比較包或完整輸出資料夾，就是分享兩份完整報告，包含沒有修改的頁面。
+PDF 片段裁切不是資料遮蔽。
 [使用方式與限制](docs/USAGE.zh-TW.md#使用時應了解的行為) ·
 [驗證紀錄](docs/VERIFICATION.md) · [MIT 授權](LICENSE)。
 

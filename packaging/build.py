@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,43 @@ import sysconfig
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def create_macos_app(staging, version):
+    """Keep the complete runtime inside a movable, Finder-launchable app."""
+    contents = staging / "ReportLens.app" / "Contents"
+    resources = contents / "Resources"
+    executables = contents / "MacOS"
+    executables.mkdir(parents=True)
+    resources.mkdir()
+    for item in list(staging.iterdir()):
+        if item.name != "ReportLens.app":
+            shutil.move(str(item), resources / item.name)
+    launcher = executables / "ReportLens"
+    subprocess.run(["clang", "-fobjc-arc", "-framework", "Cocoa", "-mmacosx-version-min=11.0",
+                    str(ROOT / "packaging" / "macos_launcher.m"), "-o", str(launcher)], check=True)
+    with (contents / "Info.plist").open("wb") as stream:
+        plistlib.dump({"CFBundleName": "ReportLens", "CFBundleDisplayName": "ReportLens",
+                       "CFBundleIdentifier": "io.github.j030104.reportlens",
+                       "CFBundleExecutable": "ReportLens", "CFBundlePackageType": "APPL",
+                       "CFBundleShortVersionString": version, "CFBundleVersion": version,
+                       "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": True}, stream)
+    # PyInstaller signs its own executable/libraries. Sign the app container and
+    # native launcher ad hoc; this is not Developer ID signing or notarization.
+    subprocess.run(["codesign", "--force", "--sign", "-", str(staging / "ReportLens.app")], check=True)
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", str(staging / "ReportLens.app")], check=True)
+    wrapper = staging / "reportlens"
+    wrapper.write_text('#!/bin/sh\nreportlens_dir=$(CDPATH= cd -- "${0%/*}" && pwd)\nexec "$reportlens_dir/ReportLens.app/Contents/Resources/reportlens" "$@"\n', encoding="utf-8")
+    wrapper.chmod(0o755)
+    # Keep public resources at their historical paths for CLI users and the
+    # cross-platform archive smoke, while the app remains self-contained.
+    for name in ("public-demo", "licenses", "LICENSE", "GETTING_STARTED.txt",
+                 "THIRD_PARTY_NOTICES.txt", "BUILD_INFO.json", "Start-ReportLens.command"):
+        source = resources / name
+        if source.is_dir():
+            shutil.copytree(source, staging / name)
+        else:
+            shutil.copy2(source, staging / name)
 
 
 def check_crypto_linkage():
@@ -114,10 +152,12 @@ def main():
     check_crypto_linkage()
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     name = f"ReportLens-{version}-{args.platform}"
+    build_environment = os.environ.copy()
+    build_environment.setdefault("PYINSTALLER_CONFIG_DIR", str(ROOT / "build" / "pyinstaller-cache"))
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
                     "--distpath", str(ROOT / "build" / "frozen"),
                     "--workpath", str(ROOT / "build" / "pyinstaller"),
-                    str(ROOT / "packaging" / "reportlens.spec")], cwd=ROOT, check=True)
+                    str(ROOT / "packaging" / "reportlens.spec")], cwd=ROOT, env=build_environment, check=True)
     staging = ROOT / "build" / "portable" / name
     if staging.exists():
         shutil.rmtree(staging)
@@ -141,6 +181,8 @@ def main():
         "python": platform.python_version(), "build_os": platform.platform(), "commit": commit,
         "working_tree_dirty": dirty, "native_dependencies": native_dependencies,
         "dependencies": dependencies}, indent=2) + "\n", encoding="utf-8")
+    if sys.platform == "darwin":
+        create_macos_app(staging, version)
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     archive_format = "gztar" if sys.platform == "darwin" else "zip"

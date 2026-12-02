@@ -1,15 +1,19 @@
 @echo off
-cd /d "%~dp0"
-if not exist ".venv\Scripts\python.exe" (
-  echo Install first: python -m venv .venv
-  echo Then: .venv\Scripts\python.exe -m pip install -e .
-  pause
-  exit /b 1
+setlocal
+py -3 -c "import operator, sys; raise SystemExit(not operator.ge(sys.version_info, (3, 11)))" >nul 2>nul
+if not errorlevel 1 (
+  py -3 "%~dp0packaging\source_bootstrap.py" %*
+  goto finished
 )
-if not "%~1"=="" (
-  ".venv\Scripts\python.exe" -m reportlens gui "%~1"
-) else if exist "local.reportlens.json" (
-  ".venv\Scripts\python.exe" -m reportlens gui --config local.reportlens.json
-) else (
-  ".venv\Scripts\python.exe" -m reportlens gui examples/public-demo/garden-review.reportlens
+python -c "import operator, sys; raise SystemExit(not operator.ge(sys.version_info, (3, 11)))" >nul 2>nul
+if not errorlevel 1 (
+  python "%~dp0packaging\source_bootstrap.py" %*
+  goto finished
 )
+echo ReportLens needs Python 3.11 or newer. Install it from https://www.python.org/downloads/ and launch again.
+pause
+exit /b 1
+:finished
+set "reportlens_status=%errorlevel%"
+if not "%reportlens_status%"=="0" pause
+exit /b %reportlens_status%

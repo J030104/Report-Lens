@@ -29,6 +29,7 @@ class Service:
         self.monitor = False
         self.stop = threading.Event()
         self.monitor_seen = None
+        self.demo_package = None
 
     def update(self, message):
         self.state["message"] = message
@@ -92,24 +93,32 @@ class Service:
         self.record_latest(name)
         self.activate(destination, manifest)
 
-    def compare_files(self, before, after, name="pdf-comparison"):
-        if self.pdf_layout == "latex":
+    def compare_files(self, before, after, name="pdf-comparison", *, before_label=None, after_label=None, pdf_layout=None):
+        layout = pdf_layout or self.pdf_layout
+        if layout == "latex":
             raise ValueError("LaTeX layout requires source files; use --config with a .tex repository, or --pdf-layout merged/pages for PDF inputs.")
-        if self.pdf_layout != "merged":
-            name += "-" + self.pdf_layout
+        if layout != "merged":
+            name += "-" + layout
         destination = self.root / "comparisons" / (name + "-" + uuid.uuid4().hex[:8])
-        manifest = create_comparison(before, after, destination, progress=self.update)
-        self.finish(destination, manifest, name)
+        try:
+            manifest = create_comparison(before, after, destination,
+                                         {"label": before_label} if before_label else None,
+                                         {"label": after_label} if after_label else None,
+                                         progress=self.update)
+            self.finish(destination, manifest, name, layout=layout)
+        except Exception:
+            shutil.rmtree(destination, ignore_errors=True)
+            raise
         self.activate(destination, manifest)
 
-    def finish(self, directory, manifest, name, prepared_pdf=None):
+    def finish(self, directory, manifest, name, prepared_pdf=None, *, layout=None):
         self.update("Writing diff PDF and portable comparison package")
         if prepared_pdf:
             shutil.copyfile(prepared_pdf, directory / "diff.pdf")
             manifest["pdf_export"] = {"layout": "latex", "version": PDF_EXPORT_VERSION, "engine": "latexdiff"}
             self.write_manifest(directory, manifest)
         else:
-            self.write_pdf(directory, manifest)
+            self.write_pdf(directory, manifest, layout=layout)
         save_package(directory, self.root / f"{name}.reportlens")
         shutil.copyfile(directory / "diff.pdf", self.root / f"{name}.pdf")
         self.record_latest(name)

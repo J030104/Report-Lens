@@ -91,3 +91,35 @@ footer { font-size: 12px; }
 .digest-fallback-pages { margin: 16px 0 0; background: #fafbf8; }
 .digest-fallback-pages > summary { padding: 12px 14px; font-size: 14px; }
 .digest-fallback-pages[open] > .digest-visuals { padding: 0 14px 14px; }
+
+/* Original excerpts preserve the source crop proportions, without text reflow. */
+.topbar { min-height: 88px; height: auto; padding-top: 14px; padding-bottom: 14px; gap: 18px; }
+.header-actions { flex-wrap: wrap; justify-content: flex-end; }
+#focus-view.selected { box-shadow: 0 0 0 3px #dcebdc; }
+.focus-snippets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start; }
+.focus-snippets.focus-native { grid-template-columns: minmax(0, 1fr); }
+.focus-snippet img { width: 100%; height: auto; object-fit: contain; }
+.focus-source-links a { font-size: 12px; padding: 7px 10px; }
+.focus-region-note { color: #66766c; font-size: 14px; line-height: 1.6; }
+.empty-state { grid-template-columns: minmax(0, 1fr); }
+.empty-state > aside, .empty-state .review-header, .empty-state .toolbar { display: none; }
+.empty-state .canvas { min-height: 100%; align-items: center; }
+.welcome { max-width: 620px; padding: 0 18px; }
+.welcome p { font-size: 17px; }
+.welcome .hint { font-size: 13px; }
+.welcome-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin: 28px 0; }
+dialog { color: #243b35; width: min(540px, calc(100% - 28px)); max-height: calc(100% - 40px); overflow: auto; border: 1px solid var(--line); border-radius: 14px; padding: 28px; box-shadow: 0 16px 70px #183c3733; }
+dialog::backdrop { background: #152c2866; }
+dialog h2 { margin-top: 0; font-size: 25px; }
+dialog p { line-height: 1.6; }
+.pdf-input { display: flex; flex-direction: column; gap: 7px; border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 18px 0; }
+.pdf-input span { font-size: 13px; color: #66766c; }
+.pdf-input input { width: 100%; min-width: 0; font-size: 14px; margin-top: 8px; }
+.pdf-input input::file-selector-button { margin-right: 10px; border: 1px solid #aac4ae; border-radius: 5px; padding: 8px; background: #f4f7f2; color: #294239; cursor: pointer; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+#pdf-error { color: #a32537; background: #ffedf0; border-radius: 6px; padding: 12px; overflow-wrap: anywhere; }
+.digest-fallback-pages[open] > .focus-snippets { padding: 0 14px 14px; }
+@media (max-width: 750px) {
+  .focus-snippets { grid-template-columns: minmax(0, 1fr); }
+  .header-actions { justify-content: flex-start; }
+}

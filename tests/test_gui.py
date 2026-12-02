@@ -78,7 +78,7 @@ console.log(JSON.stringify(vm.runInContext(`
     def test_reader_link_tracks_layout_and_generation(self):
         script = r"""
 const vm=require('node:vm'),fs=require('node:fs'),nodes=new Map();
-function element(){return {value:'',children:[],replaceChildren(){},append(){},setAttribute(){}};}
+function element(){return {value:'',children:[],classList:{remove(){}},replaceChildren(){},append(){},setAttribute(){}};}
 const document={getElementById(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);},
   createElement:element,querySelectorAll(){return [];},addEventListener(){}};
 document.getElementById('stats').children=[{},{}];
@@ -102,7 +102,7 @@ vm.runInContext(`(async()=>{
                                 text=True, encoding="utf-8", capture_output=True, check=True)
         links = json.loads(result.stdout)
         self.assertEqual([link['text'] for link in links],
-                         ['Read inline diff ↗', 'Read comparison PDF ↗', 'Read inline diff ↗'])
+                         ['Full diff ↗', 'Full diff ↗', 'Full diff ↗'])
         self.assertEqual([link['href'] for link in links],
                          [f'/view/diff?session={session}&token=synthetic-token' for session in (1, 2, 3)])
         self.assertTrue(all(link['hidden'] is False for link in links))

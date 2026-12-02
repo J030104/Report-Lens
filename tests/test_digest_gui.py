@@ -21,17 +21,12 @@ class DigestServerTests(unittest.TestCase):
         self.temp = TemporaryDirectory()
         self.service = Service(self.temp.name)
         self.built = []
-        self.exports = []
         def build(directory, manifest):
             self.built.append(directory)
             return {'format': 'reportlens-digest', 'version': 1, 'entries': [],
                     'before': {'label': manifest['label']}, 'notes': []}
-        def export(data, target, **kwargs):
-            self.exports.append(kwargs)
-            Path(target).write_bytes(b'%PDF-1.7\nchanges only\n%%EOF')
-            return target
         self.module = SimpleNamespace(DIGEST_VERSION=1, build_digest=Mock(side_effect=build),
-                                      validate_digest=Mock(), export_digest_pdf=Mock(side_effect=export))
+                                      validate_digest=Mock())
         self.modules = patch.dict(sys.modules, {'reportlens.digest': self.module})
         self.modules.start()
         self.server = make_server(self.service)
@@ -75,21 +70,8 @@ class DigestServerTests(unittest.TestCase):
             self.assertEqual(json.load(response)['before']['label'], 'one')
         self.assertEqual(len(self.built), 2)
 
-    def test_shared_pdf_has_no_live_session_links_or_token(self):
-        with self.get('/download/digest') as response:
-            payload = response.read()
-            self.assertEqual(response.headers['Content-Type'], 'application/pdf')
-            self.assertEqual(response.headers['Content-Disposition'], 'attachment; filename="changes.pdf"')
-            self.assertTrue(payload.startswith(b'%PDF'))
-            self.assertNotIn(self.token.encode(), payload)
-            self.assertNotIn(b'127.0.0.1', payload)
-        self.assertEqual(self.exports, [{}], 'Do not pass capability-bearing URLs to a shareable PDF exporter.')
-        with self.get('/download/digest') as response:
-            self.assertEqual(response.read(), payload)
-        self.assertEqual(len(self.exports), 1)
-
     def test_auth_and_session_bounds_apply_to_every_digest_route(self):
-        for route in ('/api/digest', '/download/digest', '/view/before', '/view/after'):
+        for route in ('/api/digest', '/view/before', '/view/after'):
             for suffix, headers in [('', {}), ('?token=wrong', {}),
                                      ('?token=' + self.token, {'Origin': 'https://example.com'}),
                                      ('?token=' + self.token, {'Host': 'example.com'})]:
@@ -116,27 +98,23 @@ class DigestServerTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 400)
         self.assertIn('JSON compliant', json.load(caught.exception)['error'])
 
-    def test_failed_pdf_export_never_becomes_a_cached_download(self):
-        def fail(data, target):
-            Path(target).write_bytes(b'incomplete PDF')
-            raise RuntimeError('Synthetic export failure')
-        self.module.export_digest_pdf.side_effect = fail
+    def test_failed_digest_build_is_not_cached_and_retry_succeeds(self):
+        self.module.build_digest.side_effect = RuntimeError('Synthetic extraction failure')
         with self.assertRaises(HTTPError) as caught:
-            self.get('/download/digest')
+            self.get('/api/digest')
         self.assertEqual(caught.exception.code, 400)
-        def succeed(data, target):
-            Path(target).write_bytes(b'%PDF complete retry')
-        self.module.export_digest_pdf.side_effect = succeed
-        with self.get('/download/digest') as response:
-            self.assertEqual(response.read(), b'%PDF complete retry')
-        self.assertEqual(self.module.export_digest_pdf.call_count, 2)
+        self.assertIn('Synthetic extraction failure', json.load(caught.exception)['error'])
+        self.module.build_digest.side_effect = None
+        self.module.build_digest.return_value = {'entries': [], 'marker': 'complete retry'}
+        with self.get('/api/digest') as response:
+            self.assertEqual(json.load(response)['marker'], 'complete retry')
+        self.assertEqual(self.module.build_digest.call_count, 2)
 
-    def test_original_views_inline_but_downloads_stay_attachments(self):
+    def test_original_source_views_remain_inline(self):
         for side in ('before', 'after'):
-            for route, disposition in [('view', 'inline'), ('download', 'attachment')]:
-                with self.get(f'/{route}/{side}') as response:
-                    self.assertEqual(response.read(), b'%PDF one ' + side.encode())
-                    self.assertEqual(response.headers['Content-Disposition'], f'{disposition}; filename="{side}.pdf"')
+            with self.get(f'/view/{side}') as response:
+                self.assertEqual(response.read(), b'%PDF one ' + side.encode())
+                self.assertEqual(response.headers['Content-Disposition'], f'inline; filename="{side}.pdf"')
 
 
 @unittest.skipUnless(shutil.which('node'), 'Node unavailable for JavaScript regressions')
@@ -146,7 +124,7 @@ class DigestJavascriptTests(unittest.TestCase):
 const vm=require('node:vm'),fs=require('node:fs'),nodes=new Map();
 function node(tag='div'){
   const value={tag,children:[],value:'',className:'',textContent:'',replaceChildren(){this.children=[];},
-    append(...items){this.children.push(...items);},setAttribute(){},classList:{toggle(){}},scrollTop:0};
+    append(...items){this.children.push(...items);},setAttribute(){},classList:{toggle(){},remove(){}},scrollTop:0};
   Object.defineProperty(value,'innerHTML',{set(){throw new Error('Unsafe HTML insertion');}});
   return value;
 }
@@ -186,16 +164,18 @@ vm.runInContext(body,context).then(result=>console.log(JSON.stringify(result))).
               {kind:'added',text:'safe & literal'}]}]}};
           renderDigest();
           const all=[];function walk(n){all.push({tag:n.tag,text:n.textContent});n.children.forEach(walk);}
-          walk($('digest-panel'));const href=$('digest-panel').children[0].children[1].href;
+          walk($('digest-panel'));
+          const links=[];function collect(n){if(n.tag==='a')links.push(n.href);n.children.forEach(collect);}
+          collect($('digest-panel'));
           const prose=$('digest-panel').children[1].children[1].children.map(n=>n.textContent).join('');
           filterPages=()=>{};openDigestPair(4);
-          return {all,href,prose,view,selected,filter:$('filter').value,search:$('search').value};
+          return {all,links,prose,view,selected,filter:$('filter').value,search:$('search').value};
         })()""")
         self.assertIn({'tag': 'del', 'text': '<script>bad()</script>'}, result['all'])
         self.assertIn({'tag': 'ins', 'text': 'safe & literal'}, result['all'])
         self.assertFalse(any(n['tag'] == 'script' for n in result['all']))
         self.assertEqual(result['prose'], '… Plain <script>bad()</script> safe & literal …')
-        self.assertEqual(result['href'], '/download/digest?session=7&token=test-token')
+        self.assertEqual(result['links'], [], 'The digest view must not offer PDF downloads.')
         self.assertEqual((result['view'], result['selected'], result['filter'], result['search']), ('diff', 4, 'all', ''))
 
 

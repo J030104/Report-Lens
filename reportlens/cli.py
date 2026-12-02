@@ -75,6 +75,75 @@ def _write_digest(package, output, context_words):
             "source_package": str(source)}
 
 
+
+def _focus_context_points(value):
+    import math
+    try:
+        count = float(value)
+    except (TypeError, ValueError) as error:
+        raise argparse.ArgumentTypeError("Context points must be a finite number from 0 to 144.") from error
+    if not math.isfinite(count) or not 0 <= count <= 144:
+        raise argparse.ArgumentTypeError("Context points must be a finite number from 0 to 144.")
+    return count
+
+
+def _write_focus(package, output, context_points):
+    """Publish an original-appearance review folder after every artifact succeeds."""
+    from contextlib import redirect_stdout
+    from tempfile import TemporaryDirectory
+    import os
+    import shutil
+    from zipfile import BadZipFile
+    from .focus import build_focused
+    from .focus_export import export_focused_pdf, render_focused_html, validate_focused
+    from .package import load_package
+
+    source = Path(package).resolve()
+    requested = Path(output).absolute()
+    destination = requested.resolve()
+    if destination == source:
+        raise ValueError("The focused output must be a new directory, not the input package.")
+    if os.path.lexists(requested) or destination.exists():
+        raise ValueError("Focused output already exists. Choose a new directory to preserve existing files.")
+    with TemporaryDirectory(prefix="reportlens-focus-input-") as extracted:
+        directory = Path(extracted)
+        with redirect_stdout(sys.stderr):
+            try:
+                manifest = load_package(source, directory)
+            except BadZipFile as error:
+                raise ValueError("Could not read comparison package: provide a valid .reportlens ZIP file.") from error
+            data = build_focused(directory, manifest, context_points=context_points)
+            validate_focused(data)
+        has_full_pdf = (directory / "diff.pdf").is_file()
+        links = {"before": "before.pdf", "after": "after.pdf"}
+        if has_full_pdf:
+            links["full"] = "full-diff.pdf"
+        else:
+            data["notes"].append("This package has no embedded full diff PDF; use the linked original before and after reports.")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".reportlens-focus-", dir=destination.parent) as staging:
+            staged = Path(staging) / "review"
+            staged.mkdir()
+            for name in ("before.pdf", "after.pdf"):
+                shutil.copyfile(directory / name, staged / name)
+            if has_full_pdf:
+                shutil.copyfile(directory / "diff.pdf", staged / "full-diff.pdf")
+            with redirect_stdout(sys.stderr):
+                export_focused_pdf(data, directory, staged / "focused.pdf", links=links)
+                html = render_focused_html(data, links=links)
+            (staged / "focused.html").write_text(html, encoding="utf-8")
+            (staged / "focused.json").write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+            if os.path.lexists(requested) or destination.exists():
+                raise ValueError("Focused output appeared during generation. Choose a new directory; existing files were preserved.")
+            staged.rename(destination)
+    return {"summary": data["summary"], "mode": data["mode"], "context_points": context_points,
+            "directory": str(destination), "pdf": str(destination / "focused.pdf"),
+            "html": str(destination / "focused.html"), "manifest": str(destination / "focused.json"),
+            "before_pdf": str(destination / "before.pdf"), "after_pdf": str(destination / "after.pdf"),
+            "full_pdf": str(destination / "full-diff.pdf") if has_full_pdf else None,
+            "source_package": str(source)}
+
+
 def main():
     parser = argparse.ArgumentParser(prog="reportlens", description="Compare committed reports or PDF files without editing them.")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -84,6 +153,7 @@ def main():
     gui.add_argument("--port", type=int, default=0)
     gui.add_argument("--no-browser", action="store_true")
     gui.add_argument("--no-watch", action="store_true")
+    gui.add_argument("--demo-package", help=argparse.SUPPRESS)
     gui.add_argument("--output", default=".reportlens")
     gui.add_argument("--session-file", help="Write a private local session file for AI-driven present commands")
     compare = sub.add_parser("compare", help="Generate .reportlens and PDF outputs")
@@ -98,7 +168,13 @@ def main():
     present.add_argument("package")
     present.add_argument("--session", required=True, help="Session file written by gui --session-file")
     present.add_argument("--timeout", type=float, default=120, help="Seconds to wait for the viewer (default 120)")
-    digest = sub.add_parser("digest", help="Create a changes-only PDF and offline HTML review from a .reportlens package")
+    focus = sub.add_parser("focus", help="Collect original-appearance changed regions in PDF, offline HTML and JSON")
+    focus.add_argument("package", help="Existing .reportlens package; read without modifying it")
+    focus.add_argument("--output", required=True, help="New destination folder; existing paths are never overwritten")
+    focus.add_argument("--context-points", type=_focus_context_points, default=24, metavar="0..144",
+                       help="Vertical PDF-point context around changed regions (default: 24; 72 points = 1 inch)")
+    focus.add_argument("--json", action="store_true", help="Print one JSON result with summary, source mode and absolute artifact paths")
+    digest = sub.add_parser("digest", help="Create the legacy reflowed-text digest in PDF, HTML and JSON")
     digest.add_argument("package", help="Existing comparison package; read without modifying it")
     digest.add_argument("--output", required=True, help="New destination directory; existing paths are never overwritten")
     digest.add_argument("--context-words", type=_digest_context_words, default=30, metavar="0..100",
@@ -112,6 +188,16 @@ def main():
                              help="Default: native LaTeX for .tex repositories, merged for PDFs; pages retains the original-page alternative")
     args = parser.parse_args()
     try:
+        if args.action == "focus":
+            result = _write_focus(args.package, args.output, args.context_points)
+            if args.json:
+                print(json.dumps(result))
+            else:
+                print(json.dumps(result["summary"], indent=2))
+                print(f"Original excerpts PDF: {result['pdf']}")
+                print(f"Offline HTML: {result['html']}")
+                print(f"Review folder: {result['directory']}")
+            return
         if args.action == "digest":
             result = _write_digest(args.package, args.output, args.context_words)
             if args.json:
@@ -163,6 +249,12 @@ def main():
                 print(f"Outputs: {service.root}")
         else:
             from .server import serve
+            if args.demo_package:
+                service.demo_package = Path(args.demo_package).resolve()
+            else:
+                demo = Path(__file__).resolve().parent.parent / "examples" / "public-demo" / "garden-review.reportlens"
+                if demo.is_file():
+                    service.demo_package = demo
             service.update = lambda message: service.state.update(message=message)
             if args.package:
                 service.open_package(args.package)

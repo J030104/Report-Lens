@@ -19,7 +19,7 @@ def main():
         demo = Path(sys.executable).resolve().parent / "public-demo" / "garden-review.reportlens"
         sys.argv.extend(["gui", "--output", str(base / "ReportLens" / "viewer")])
         if demo.is_file():
-            sys.argv.append(str(demo))
+            sys.argv.extend(["--demo-package", str(demo)])
     from reportlens.cli import main as cli_main
     cli_main()
 
