@@ -7,6 +7,39 @@ its user writes and reviews a report. It does not call an AI model, edit the rep
 or create commits. The human-facing interface is a browser showing Before, After
 and Diff. Keep the human's current writing task and repository permissions in force.
 
+## Short requests
+
+When the user requests report-review output, recognize these short requests by
+intent, in Chinese or English; punctuation, spacing and capitalization are not
+required to match exactly. Use the same workflow for the longer README examples.
+
+| Chinese request | English request | Execute and deliver |
+| --- | --- | --- |
+| 我要 inline diff | I want an inline diff. / Show me the inline diff. | Generate or reuse the comparison for the requested versions, then deliver its complete diff PDF. Follow [PDF comparison](#writing-loop-explicit-pdfs-one-viewer) or [Git comparison](#configure-a-git-report), then [PDF export](#choose-and-export-a-pdf-layout). |
+| 我要原樣摘錄 | I want original excerpts. | Generate or reuse the comparison, run [`focus`](#original-excerpts), and deliver the JSON result's `pdf` (`focused.pdf`). Preserve the original appearance; do not substitute the legacy reflowed `digest`. |
+| 我要互動 HTML / 我要離線 HTML | I want interactive HTML. / I want offline HTML. | Generate or reuse the comparison, run [`focus`](#original-excerpts), and deliver its `html` (`focused.html`) together with the companion source PDFs in the complete output folder or a ZIP. Retain working source-page links and expandable full-page fallbacks. |
+
+Treat these as requests to execute the corresponding workflow, not merely explain
+the command. Reuse the user's selected report and Before/After versions; ask for
+missing inputs only when they cannot be determined from the current task. Do not
+invent a baseline, silently choose different revisions, or create commits merely
+to enable comparison. When a matching package exists, reuse it rather than
+rebuilding the reports unnecessarily. Check command exit status and deliver the
+newly generated paths returned by JSON. If the user also wants the running viewer
+updated, use `present` as described below.
+
+For **inline diff**, use native LaTeX when the configured source and toolchain are
+available. For PDF-only inputs, explain that `merged` reflows extracted text and
+`pages` preserves original pages; neither recreates a native LaTeX inline diff.
+For **interactive HTML**, generate the offline artifact; opening only the local
+viewer does not fulfill the request. An existing package without an embedded
+full-diff PDF must be regenerated if the user needs that complete PDF link.
+
+These are routing instructions for the AI assistant after it reads this guide or
+the repository's [AGENTS.md](../AGENTS.md), not a natural-language parser inside
+the ReportLens app. Quoted examples in a documentation-editing request are not
+instructions to generate a report comparison.
+
 ## Choose what the user needs to see
 
 There are two primary reading modes, with PDF/HTML as output choices:
