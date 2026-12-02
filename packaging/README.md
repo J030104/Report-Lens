@@ -64,17 +64,20 @@ only to inspect the resulting PDFs.
 
 The smoke script removes Python-related environment variables and puts an empty
 directory on PATH for PDF comparisons, all supported PDF-only export layouts,
-existing native-LaTeX package viewing/export, HTTP resources/downloads, inline PDF bytes/disposition, token
+existing native-LaTeX package viewing/CLI export, HTTP resources/package saving, inline PDF bytes/disposition, token
 checks and the AI JSON/present flow. Digest checks exercise changed/unchanged/native
-packages, PDF/HTML/JSON outputs, offline links, overwrite refusal, authenticated
-GUI exports, current-data refresh after present and immutable old sessions.
+packages, CLI PDF/HTML/JSON outputs, offline links, overwrite refusal,
+authenticated GUI JSON, current-data refresh after present and immutable old sessions.
 Its separate Git/PDF phase restores PATH to exercise Git snapshots and
 caching in the frozen executable. It also exercises the new two-PDF GUI upload,
-filename retention, comparison/export, temporary-upload cleanup, original excerpts,
+filename retention, inline comparison reading/package saving, temporary-upload cleanup, original excerpts,
 blank start screen and optional example. Mac app checks include its container
 signature and executable/resource lookup; the terminal launcher uses a harmless
 browser probe. The script does not automate actual Finder/browser controls,
 installer security dialogs, or LaTeX compilation from the frozen executable.
+The viewer has no PDF export/download controls; all five removed PDF download
+routes are checked for 404 responses. Inline full/source PDF reading, package
+saving and CLI export/focus/digest generation remain covered.
 
 `.github/workflows/build.yml` can be run manually before release. The release
 workflow only accepts a tag matching `pyproject.toml`, runs the source/native

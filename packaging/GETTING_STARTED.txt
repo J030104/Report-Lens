@@ -38,8 +38,9 @@ Open comparison loads an existing .reportlens file. Original excerpts collects
 actual changed PDF regions with context; uncertain boundaries keep complete
 pages. Full diff opens the complete prepared comparison PDF. Before/After/Diff
 retain the original pages, and Reflowed text (legacy) provides the older digest.
-Export original excerpts PDF and Export PDF create ordinary shareable PDFs.
 Save .reportlens creates a package that another ReportLens user can open.
+PDF files are generated with the bundled export, focus and digest CLI commands
+below. The browser viewer has no PDF export/download buttons.
 
 A .reportlens package includes both complete reports, including unchanged pages.
 PDF cropping is not redaction. Compare only reports you may process and share.

@@ -17,7 +17,7 @@ There are two primary reading modes, with PDF/HTML as output choices:
 - **“Collect the edits without changing their appearance.”** Use **Original
   excerpts** / `focus`: actual PDF regions with context and source-page links.
   Native excerpts use the compiled LaTeX diff; PDF-only inputs keep separate
-  Before/After regions. This feature is in the **v0.4.0 candidate**, absent from v0.3.0.
+  Before/After regions. This feature is included in **v0.4.0**.
 
 Diagrams, tables and formulas are content within these modes, not separate
 comparison engines. Return to a complete source page when a region needs more
@@ -25,8 +25,8 @@ context. Send a PDF for ordinary reading, an offline HTML output folder for
 browser reading, or `.reportlens` for the interactive local viewer. HTML and PDF
 exports are snapshots; only the running viewer follows subsequent `present` updates.
 
-The v0.3.0 **Changes only** digest remains available as **Reflowed text (legacy)**
-in the local viewer. Its `digest` command is unchanged. It does not preserve the
+The older **Changes only** digest remains available as **Reflowed text (legacy)**
+in the viewer. Its `digest` command is unchanged. It does not preserve the
 original typography and must not be described as original excerpts.
 
 Use explicit PDFs for drafts, Git comparisons for committed revisions, and the
@@ -36,29 +36,26 @@ explicitly: neither focused excerpts nor the legacy digest infer which edits are
 
 ## Install and choose the executable
 
-Use a matching [v0.3.0 release archive](https://github.com/J030104/Report-Lens/releases/tag/v0.3.0)
-for macOS arm64/x64 or Windows x64. Extract the entire folder; do not move its
-executable away from `_internal`. Use `./reportlens` on macOS or
-`.\reportlens.exe` on Windows. No arguments open the synthetic demo. The included
-`Start-ReportLens.command` / `Start-ReportLens.cmd` launchers open the demo;
-they also accept a `.reportlens` file path as an argument.
-The distributions bundle Python and the PDF libraries, but not a browser, Git,
-TeX, latexdiff or Perl. The builds are unsigned/not notarized; follow the OS's
-normal approval flow and the archive's `GETTING_STARTED.txt`.
+Use a matching [v0.4.0 release archive](https://github.com/J030104/Report-Lens/releases/tag/v0.4.0)
+for macOS arm64/x64 or Windows x64. Extract the archive. On Mac, open the
+self-contained `ReportLens.app`; it can be moved to Applications on its own.
+On Windows, keep the extracted folder together and open `Start-ReportLens.cmd`.
+For CLI use, run `./reportlens` on macOS or `.\reportlens.exe` on Windows from the
+extracted folder. Keep the Mac CLI wrapper beside `ReportLens.app`, and the Windows
+executable beside its bundled files. No arguments open the start screen with
+**Compare PDFs** and **Try an example**. The fallback `.command` / `.cmd` launchers
+also accept a `.reportlens` path as an argument.
 
-For source installation, the v0.4.0 candidate includes double-click launchers
-that prepare the local `.venv` with Python 3.11+ and internet on first launch.
-Manual OS-specific commands and later offline launches are covered in the
-[usage guide](USAGE.md#install-from-source). Use `.venv/bin/python -m reportlens`
-on Mac/Linux or `.\.venv\Scripts\python.exe -m reportlens` on Windows from the
-checkout. The commands below use `reportlens` as shorthand for that entry or the
-portable executable.
+The distributions bundle Python and PDF libraries, but not a browser, Git, TeX,
+latexdiff or Perl. The builds are unsigned and Mac builds are not notarized; follow
+the OS's normal approval flow and the archive's `GETTING_STARTED.txt`.
 
-The v0.4.0 candidate adds a human-operated **Compare PDFs** flow, **Try an example**,
-**Original excerpts**, and a Mac `ReportLens.app`. Its executable opens a blank
-start screen. These changes are being prepared locally; the v0.3.0 download links
-remain stable until the new release is verified and published. The v0.3.0
-executable/launchers still open the demo by default.
+For source installation, double-click launchers prepare the local `.venv` with
+Python 3.11+ and internet on first launch. Manual OS-specific commands and later
+offline launches are covered in the [usage guide](USAGE.md#install-from-source).
+Use `.venv/bin/python -m reportlens` on Mac/Linux or
+`.\.venv\Scripts\python.exe -m reportlens` on Windows from the checkout. Commands
+below use `reportlens` as shorthand for that entry or the portable executable.
 
 Check `reportlens --help`, `reportlens compare --help` and, for original excerpts,
 `reportlens focus --help` on the executable in use. Do not assume another machine
@@ -66,7 +63,7 @@ has your TeX packages, fonts, Git executable or report source files.
 
 ## Compare PDFs without an assistant
 
-In the v0.4.0 candidate, people can use **Compare PDFs** to choose a **Before PDF**
+In v0.4.0, people can use **Compare PDFs** to choose a **Before PDF**
 and **After PDF**, then choose **Compare**. Each file is limited to 128 MiB.
 **Try an example** opens the bundled fictional report. **Open comparison** accepts an
 existing `.reportlens`. These actions do not need Git, TeX, Python setup or an AI
@@ -145,9 +142,8 @@ review the relevant original pages.
 
 ## Original excerpts
 
-**Availability:** v0.4.0 candidate. The stable v0.3.0 archives do not contain
-`focus` or the **Original excerpts** viewer. Check `reportlens focus --help` on
-the candidate executable or source checkout in use.
+**Availability:** v0.4.0 portable and source installations. Check
+`reportlens focus --help` on the executable in use.
 No additional Python dependency is required by this mode.
 
 ```sh
@@ -187,13 +183,13 @@ A no-change comparison produces an explicit no-change result.
 
 - **Native LaTeX (`mode: native`):** excerpts come from the package's compiled
   `diff.pdf`. They keep that PDF's visible red/green markup, fonts, formulas and
-  visual layout. New local LaTeX comparisons carry invisible provenance links
+  visual layout. LaTeX comparisons created with v0.4.0 carry invisible provenance links
   that locate changed content; existing red/green source text is not itself
   evidence of an edit. Diff-page numbers identify the compiled diff and must not
   be interpreted as Before/After source-page numbers.
 - **Older native packages:** they still open, but without reliable provenance,
   original excerpts conservatively retain complete report-body pages. Regenerate
-  the comparison with the local implementation for compact native regions; use
+  the comparison with v0.4.0 for compact native regions; use
   a fresh configured `output_directory` to avoid reusing an older cached result.
 - **PDF-only (`mode: original-pairs`):** excerpts retain actual Before and After
   regions separately. This is not a single-flow native inline diff. Pixel changes
@@ -202,19 +198,20 @@ A no-change comparison produces an explicit no-change result.
   explicitly fall back to complete pages. No OCR or semantic diagram analysis is
   performed, and a heavily changed report may remain long.
 
-In the local GUI, choose **Original excerpts**; **Full diff** opens the complete
-prepared PDF, and Before/After/Diff remain available for original-page review.
-**Export original excerpts PDF** downloads this mode's PDF. Keep the panel open
+In the v0.4.0 GUI, choose **Original excerpts**; **Full diff** opens the
+complete prepared PDF for reading, and Before/After/Diff remain available for
+original-page review. **Save .reportlens** saves the interactive package. Generate
+PDF/HTML files for sharing with the `focus` command above. Keep the panel open
 while the single AI writer sends sequential `present` updates; each comparison
-refreshes the current excerpts. Saved files and already-open PDF tabs remain
+refreshes the current excerpts. Generated files and already-open PDF tabs remain
 snapshots and must be regenerated/reopened after another edit.
 
 Share `focused.pdf` for ordinary reading. Share the entire output folder or a ZIP
 for HTML plus working links to the original PDFs. The HTML images are embedded,
 but its source-report links need the companion files. `.reportlens` remains the
-interactive comparison format; opening it in the new local viewer derives the
+interactive comparison format; opening it in the v0.4.0 viewer derives the
 excerpts without changing the package format. v0.3.0 readers do not gain the new
-view merely by receiving a package made locally.
+view merely by receiving a package made with v0.4.0.
 
 **Cropping is not redaction.** A vector PDF excerpt may retain hidden/off-crop
 source content or resources, and the output folder includes both complete reports.
@@ -234,7 +231,7 @@ reproduce the typography
 of a native LaTeX diff. The full inline comparison remains unchanged and available
 alongside it.
 
-**Availability:** use **ReportLens v0.3.0 or later**. Both portable executables
+**Availability:** both portable executables
 and Python installations include the digest. Verify `reportlens digest --help`
 when integrating an installed version; use the executable selected above.
 
@@ -274,15 +271,14 @@ or nearby excerpts merge, and changed text is not shortened. This bounds context
 not total length: a large rewrite may still require many pages. No changes produces
 an explicit no-change statement rather than invented review content.
 
-In v0.3.0, select **Changes only**; in the v0.4.0 candidate select
-**Reflowed text (legacy)** to read the digest for the current comparison. It uses the default 30-word context. Keep this panel
-selected while the AI sends sequential `present` updates; the panel follows the
-current comparison. Its page buttons return to the original page pair, and
-**Export changes PDF** downloads the digest. Existing Before/After/Diff and
-**Full diff** (v0.3.0: **Read inline diff**) remain available for the full report. A downloaded PDF or an
-already-open PDF tab stays on that version. The GUI-exported PDF uses printed
-source-page references rather than links to your running viewer. Digest data in
-the viewer is limited to 64 MB; use the full-report views if that limit is reached.
+Select **Reflowed text (legacy)** to read the current digest with the default 30-word
+context. Keep this panel selected while the AI sends sequential `present` updates;
+the panel follows the current comparison. Its page buttons return to the original
+page pair. Existing Before/After/Diff and **Full diff**
+remain available for the full report. Generate sharing PDF/HTML files with the
+`digest` command above. Generated files and already-open PDF tabs stay on that
+version. Digest data in the viewer is limited to 64 MB; use the full-report views
+if that limit is reached.
 
 Complete old/new visual regions that can be located reliably remain visible in
 the main reading flow.
@@ -443,8 +439,11 @@ arrow-key navigation. Diff shows complete original pages side by side with
 highlights; figures and tables remain in context. Revision selectors require a
 configured repository. Use Open comparison for another `.reportlens` package.
 
-The GUI downloads the currently prepared complete PDF through Export PDF/Export LaTeX PDF,
-and Save .reportlens downloads a portable package. A recipient can also run:
+In the v0.4.0 GUI, **Full diff** opens the prepared PDF for reading and
+**Save .reportlens** saves a portable package. Use CLI `export` for the full PDF,
+`focus` for original-excerpt PDF/HTML, or `digest` for legacy reflowed PDF/HTML;
+your AI can run these commands and return the generated files. A recipient can
+open the shared package with:
 
 ```sh
 reportlens gui review/comparison.reportlens
@@ -503,8 +502,7 @@ as an internet service.
 
 In the local comparison browser, choose **Full diff** to open the actual prepared
 PDF in a new tab. Native LaTeX and merged layouts show prose removals and additions
-inline; only native LaTeX retains the source typography. In v0.3.0 the link is
-**Read inline diff**, or **Read comparison PDF** for the `pages` layout. Before/After/Diff
-continues to show original page context. The link follows the latest presented
+inline; only native LaTeX retains the source typography. Before/After/Diff continues
+to show original page context. The link follows the latest presented
 comparison; an already-open PDF tab remains on its selected version. Open the link
 again after an AI update.

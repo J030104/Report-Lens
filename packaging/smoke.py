@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, unquote, urlencode, urlsplit
+from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -111,6 +111,36 @@ def check_digest(binary, package, root, env, context_words=30, expect_changes=Tr
     return data
 
 
+def check_focus(binary, package, root, env):
+    """PDF generation remains a CLI workflow when GUI PDF downloads are absent."""
+    original = hashlib.sha256(package.read_bytes()).hexdigest()
+    destination = root / "original excerpts"
+    result = subprocess.run([str(binary), "focus", str(package), "--output", str(destination), "--json"],
+                            cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    require(result.returncode == 0, f"Frozen focus command failed: {result.stderr}")
+    output = json.loads(result.stdout)
+    check_pdf(Path(output["pdf"]))
+    data = json.loads(Path(output["manifest"]).read_text(encoding="utf-8"))
+    require(data["format"] == "reportlens-focus" and data["summary"] == output["summary"],
+            "Original-excerpts CLI outputs disagree")
+    require(data["summary"]["entries"] == len(data["entries"]), "Original-excerpts entry count is inconsistent")
+    links = DigestLinks()
+    links.feed(Path(output["html"]).read_text(encoding="utf-8"))
+    require(all(value.startswith("data:image/png;base64,") for value in links.images),
+            "Original-excerpts HTML uses an external or missing image")
+    for href in links.hrefs:
+        target = urlsplit(href)
+        require(not target.scheme and not target.netloc, "Original-excerpts HTML contains a nonlocal report link")
+        if target.path:
+            require((destination / unquote(target.path)).is_file(), "Original-excerpts HTML has a broken source link")
+    with zipfile.ZipFile(package) as source:
+        for key, member in (("before_pdf", "before.pdf"), ("after_pdf", "after.pdf"), ("full_pdf", "diff.pdf")):
+            path = Path(output[key])
+            require(path.is_absolute() and path.parent == destination.resolve(), "Original-excerpts artifact has an unusable path")
+            require(path.read_bytes() == source.read(member), f"Original excerpts changed its {member} source copy")
+    require(hashlib.sha256(package.read_bytes()).hexdigest() == original, "Original-excerpts CLI changed its source package")
+
+
 def check_gui(binary, package, root, env, replacement_package=None):
     root.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen([str(binary), "gui", str(package), "--no-browser", "--no-watch",
@@ -145,6 +175,9 @@ def check_gui(binary, package, root, env, replacement_package=None):
                 and b'id="changes-view"' in viewer_html, "Missing bundled original-excerpts/digest viewer controls")
         viewer_script = get("/app.js")
         require(len(viewer_script) > 1000 and b"/api/digest" in viewer_script, "Missing bundled digest JavaScript")
+        for removed_route in (b"/download/diff", b"/download/before", b"/download/after", b"/download/focus", b"/download/digest"):
+            require(removed_route not in viewer_html + viewer_script, "GUI still links to a removed PDF download")
+        require(b'id="download-pdf"' not in viewer_html, "GUI still contains the removed PDF export control")
         require(len(get("/style.css")) > 100, "Missing bundled CSS")
         status = json.loads(get("/api/status"))
         require(not status["error"] and not status["busy"], "GUI did not open package")
@@ -153,7 +186,13 @@ def check_gui(binary, package, root, env, replacement_package=None):
         image_name = next(iter((root / "viewer" / "opened").glob("*/assets/*.png"))).name
         require(get(f"/assets/{manifest['session']}/{image_name}").startswith(b"\x89PNG"), "Page rendering unavailable")
         for name in ("before", "after", "diff"):
-            require(get(f"/download/{name}").startswith(b"%PDF-"), f"{name} download unavailable")
+            require(get(f"/view/{name}").startswith(b"%PDF-"), f"{name} inline reading unavailable")
+        for name in ("diff", "before", "after", "focus", "digest"):
+            try:
+                get(f"/download/{name}")
+                raise RuntimeError("Removed GUI PDF download route is still active")
+            except HTTPError as error:
+                require(error.code == 404, "Removed GUI PDF download route did not return 404")
         require(get("/download/package").startswith(b"PK"), "Package download unavailable")
         session_query = f"?session={manifest['session']}"
         with urlopen(origin + "/view/diff" + session_query + "&" + parts.query, timeout=15) as response:
@@ -161,22 +200,14 @@ def check_gui(binary, package, root, env, replacement_package=None):
             disposition = response.headers.get("Content-Disposition", "").lower()
             require(disposition.startswith("inline"), "Inline diff does not request browser display")
             inline_pdf = response.read()
-        require(inline_pdf == get("/download/diff" + session_query),
-                "Inline diff differs from the downloadable PDF for the same session")
+        with zipfile.ZipFile(package) as source:
+            require(inline_pdf == source.read("diff.pdf"), "Inline diff differs from its package's prepared PDF")
         old_digest = get("/api/digest" + session_query)
         digest_data = json.loads(old_digest)
         check_digest_data(digest_data)
         require(digest_data["context_words"] == 30, "Viewer digest has an unexpected context limit")
         for key in ("added_words", "removed_words", "changed_pairs", "page_pairs"):
             require(digest_data["summary"][key] == manifest["summary"][key], "Viewer digest does not match its report session")
-        with urlopen(origin + "/download/digest" + session_query + "&" + parts.query, timeout=45) as response:
-            require(response.headers.get_content_type() == "application/pdf", "Digest download is not a PDF")
-            require(response.headers.get("Content-Disposition", "").startswith("attachment"), "Digest PDF is not a shareable download")
-            old_digest_pdf = response.read()
-        require(old_digest_pdf.startswith(b"%PDF-") and len(old_digest_pdf) > 1000, "Digest PDF download is missing or empty")
-        capability = parse_qs(parts.query)["token"][0].encode()
-        require(capability not in old_digest_pdf and origin.encode() not in old_digest_pdf,
-                "Shared digest PDF contains a live viewer capability")
         replacement = replacement_package or package
         presented = subprocess.run([str(binary), "present", str(replacement), "--session",
                                     str(root / "viewer-session.json")], cwd=root, env=env,
@@ -193,12 +224,10 @@ def check_gui(binary, package, root, env, replacement_package=None):
         if replacement_package is not None and replacement_package.resolve() != package.resolve():
             require(current_digest != digest_data, "Presenting different reports did not replace the current digest data")
         require(get("/api/digest" + session_query) == old_digest, "Old pinned digest data changed after present")
-        require(get("/download/digest" + session_query) == old_digest_pdf, "Old pinned digest PDF changed after present")
-        require(get("/download/digest").startswith(b"%PDF-"), "Updated digest PDF is unavailable")
+        require(get("/view/diff" + session_query) == inline_pdf, "Old pinned inline PDF changed after present")
         focused = json.loads(get("/api/focus"))
         require(focused["format"] == "reportlens-focus" and "entries" in focused,
                 "Bundled original-excerpts data is unavailable")
-        require(get("/download/focus").startswith(b"%PDF-"), "Bundled original-excerpts PDF export is unavailable")
         with zipfile.ZipFile(package) as source:
             before_pdf, after_pdf = source.read("before.pdf"), source.read("after.pdf")
         upload_query = urlencode({"before_size": len(before_pdf), "before_name": "earlier draft.pdf",
@@ -221,12 +250,12 @@ def check_gui(binary, package, root, env, replacement_package=None):
         require(uploaded["session"] > current_manifest["session"], "Two-PDF upload did not activate a fresh comparison")
         require(uploaded["before"]["label"] == "earlier draft.pdf"
                 and uploaded["after"]["label"] == "later draft.pdf", "Two-PDF upload lost the user's filenames")
-        require(get("/download/before") == before_pdf and get("/download/after") == after_pdf,
+        require(get("/view/before") == before_pdf and get("/view/after") == after_pdf,
                 "Two-PDF upload changed its source reports")
-        require(get("/download/diff").startswith(b"%PDF-") and get("/download/package").startswith(b"PK"),
-                "Two-PDF comparison cannot be exported")
+        require(get("/view/diff").startswith(b"%PDF-") and get("/download/package").startswith(b"PK"),
+                "Two-PDF comparison cannot be read or saved as a package")
         require(not any((root / "viewer" / "uploads").iterdir()), "Two-PDF temporary uploads were not removed")
-        for route in ("/api/digest", "/download/digest", "/api/focus", "/download/focus"):
+        for route in ("/api/digest", "/api/focus", "/view/diff", "/download/package"):
             for suffix, headers in (("?token=wrong", {}), ("?" + parts.query, {"Origin": "https://example.invalid"}),
                                     ("?" + parts.query, {"Host": "example.invalid"})):
                 try:
@@ -234,7 +263,7 @@ def check_gui(binary, package, root, env, replacement_package=None):
                     raise RuntimeError("Digest route accepted an invalid token, origin, or host")
                 except HTTPError as error:
                     require(error.code == 403, "Unexpected digest authorization response")
-        for private_path in ("/api/manifest", "/view/diff", "/api/digest", "/download/digest", "/api/focus", "/download/focus"):
+        for private_path in ("/api/manifest", "/view/diff", "/view/before", "/view/after", "/api/digest", "/api/focus", "/download/package"):
             try:
                 urlopen(origin + private_path, timeout=10)
                 raise RuntimeError("GUI exposed report data without capability token")
@@ -365,6 +394,7 @@ def main():
                                    "--output", root / "compare-unchanged", "--json"))
         unchanged_package = Path(unchanged["package"])
         check_digest(binary, unchanged_package, root / "digest-unchanged", env, context_words=0, expect_changes=False)
+        check_focus(binary, unchanged_package, root, env)
         for layout in ("auto", "merged", "pages"):
             output = root / f"compare-{layout}"
             compared = json.loads(run("compare", "--before-pdf", demo / "before.pdf", "--after-pdf", demo / "after.pdf",
@@ -384,6 +414,9 @@ def main():
                 check_pdf(target)
             if layout == "auto":
                 check_digest(binary, package, root / "digest-pdf", env, context_words=5)
+                focus_root = root / "focus-pdf"
+                focus_root.mkdir()
+                check_focus(binary, package, focus_root, env)
                 check_gui(binary, package, root, env, replacement_package=unchanged_package)
         # Existing native-LaTeX packages include their PDF; viewing/exporting
         # them must not invoke Git, Perl, latexdiff or a compiler.
@@ -394,6 +427,9 @@ def main():
         with zipfile.ZipFile(native) as contents:
             require(native_copy.read_bytes() == contents.read("diff.pdf"), "Native package export changed the embedded PDF")
         check_digest(binary, native, root / "digest-native", env)
+        focus_native_root = root / "focus-native"
+        focus_native_root.mkdir()
+        check_focus(binary, native, focus_native_root, env)
         check_gui(binary, native, root / "native", env, replacement_package=unchanged_package)
         require(hashlib.sha256((demo / "before.pdf").read_bytes()).hexdigest() == before_hash, "Before input changed")
         require(hashlib.sha256((demo / "after.pdf").read_bytes()).hexdigest() == after_hash, "After input changed")
@@ -426,10 +462,11 @@ def main():
         require(git("status", "--porcelain") == original_status, "Frozen Git comparison changed source checkout")
         check_launcher(bundle, root / "launcher")
     print("PASS: extracted portable binary; help; PDF auto/merged/pages comparisons; nine PDF exports;")
-    print("      package GUI/static/assets/downloads/inline-PDF/token checks; AI JSON/present; native package without TeX;")
+    print("      package GUI/static/assets/save-package/inline-PDF/token checks; AI JSON/present; native package without TeX;")
     print("      digest PDF/HTML/JSON + original copies + overwrite refusal; changed/native/unchanged packages;")
     print("      digest HTTP authorization + immutable sessions across present; Git/PDF snapshots/cache;")
-    print("      original-excerpts HTTP/PDF; two-PDF GUI upload/compare/export and upload cleanup;")
+    print("      original-excerpts JSON and CLI PDF/HTML/JSON; removed GUI PDF downloads return 404;")
+    print("      two-PDF GUI upload/compare/read/save-package and upload cleanup;")
     print("      unchanged inputs; license/provenance checks; start screen and optional demo with browser probe.")
 
 

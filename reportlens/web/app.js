@@ -163,8 +163,7 @@ function renderDigest() {
   const summary=digestNode('div');
   summary.append(digestNode('h3','',`${data.entries.length} change ${data.entries.length===1?'group':'groups'}`));
   summary.append(digestNode('p','',`About ${data.context_words} words of context around each text edit. Text is retypeset here. Visual grouping is heuristic; inspect source pages for complete tables and figures.`));
-  const download=digestNode('a','button secondary','Export changes PDF ↗');download.id='download-digest';
-  download.href=url('/download/digest?session='+state.session);intro.append(summary,download);panel.append(intro);
+  intro.append(summary);panel.append(intro);
   if(!data.entries.length)panel.append(digestNode('div','digest-empty','No changes detected. The two reports have the same extracted text and rendered pages.'));
   for(const entry of data.entries) {
     const card=digestNode('article','digest-card digest-'+entry.type);card.id='digest-'+entry.id;
@@ -243,8 +242,7 @@ function renderFocus() {
   summary.append(digestNode('p','',data.mode==='native'
     ?'Regions from the compiled inline diff, with their original fonts, formulas and visuals. PDF page numbers below refer to that full diff; source comparison buttons refer to Before / After.'
     :'Original Before / After regions with nearby context. PDF-only comparisons show both versions; they do not create a native single-flow inline diff.'));
-  const download=digestNode('a','button secondary','Export original excerpts PDF ↗');download.id='download-focus';
-  download.href=url('/download/focus?session='+state.session);intro.append(summary,download);panel.append(intro);
+  intro.append(summary);panel.append(intro);
   if(!data.entries.length)panel.append(digestNode('div','digest-empty','No changes detected. There are no changed regions to collect.'));
   for(const entry of data.entries) {
     const card=digestNode('article','digest-card focus-card focus-'+entry.kind);card.id=entry.id;
@@ -268,7 +266,7 @@ function renderFocus() {
     panel.append(card);
   }
   const notes=digestNode('div','digest-notes');
-  notes.append(digestNode('p','','These on-screen previews are images of PDF regions. The exported PDF retains source PDF objects where possible; explicitly labeled image fallbacks do not have selectable report text. Cropping is not redaction.'));
+  notes.append(digestNode('p','','These on-screen previews are images of PDF regions and do not have selectable report text. Open the source page to inspect the original PDF. Cropping is not redaction.'));
   for(const note of data.notes)notes.append(digestNode('p','',note));panel.append(notes);
 }
 
@@ -284,8 +282,8 @@ async function load() {
   $('stats').children[0].textContent=`+${s.added_words} added`; $('stats').children[1].textContent=`−${s.removed_words} removed`;
   $('subtitle').textContent=`${manifest.before.label} → ${manifest.after.label}`;
   $('notes').textContent=manifest.notes.join(' ');
-  for(const [id,path] of [['download-package','package'],['download-pdf','diff']]) { $(id).href=url('/download/'+path+'?session='+manifest.session); $(id).hidden=false; }
-  $('download-pdf').textContent=manifest.pdf_export?.layout==='latex'?'Export LaTeX PDF ↗':'Export PDF ↗';
+  $('download-package').href=url('/download/package?session='+manifest.session);
+  $('download-package').hidden=false;
   $('read-pdf').href=url('/view/diff?session='+manifest.session);
   $('read-pdf').textContent='Full diff ↗';
   $('read-pdf').title=manifest.pdf_export?.layout==='pages'?'Open the full original-page comparison PDF':'Open the full prepared inline diff PDF';

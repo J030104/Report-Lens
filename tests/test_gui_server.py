@@ -30,19 +30,40 @@ class InlinePdfTests(unittest.TestCase):
         directory = Path(self.temp.name) / name
         directory.mkdir()
         (directory / 'diff.pdf').write_bytes(pdf)
+        for side in ('before', 'after'):
+            (directory / f'{side}.pdf').write_bytes(b'%PDF original ' + side.encode())
         self.service.activate(directory, {})
 
-    def test_reader_is_inline_and_download_remains_attachment(self):
+    def test_full_report_and_source_readers_remain_inline(self):
         content = b'%PDF-1.7\nprepared comparison bytes\n%%EOF'
         self.activate('one', content)
-        for route, disposition in [('/view/diff', 'inline'), ('/download/diff', 'attachment')]:
-            with self.subTest(route=route):
-                with urlopen(self.base + route + '?token=' + self.token) as response:
-                    self.assertEqual(response.read(), content)
+        for side in ('diff', 'before', 'after'):
+            with self.subTest(side=side):
+                with urlopen(self.base + '/view/' + side + '?token=' + self.token) as response:
+                    expected = content if side == 'diff' else b'%PDF original ' + side.encode()
+                    self.assertEqual(response.read(), expected)
                     self.assertEqual(response.headers['Content-Type'], 'application/pdf')
-                    self.assertEqual(response.headers['Content-Disposition'], f'{disposition}; filename="diff.pdf"')
+                    self.assertEqual(response.headers['Content-Disposition'], f'inline; filename="{side}.pdf"')
                     self.assertEqual(response.headers['Cache-Control'], 'no-store')
                     self.assertEqual(response.headers['Referrer-Policy'], 'no-referrer')
+
+    def test_pdf_download_routes_are_removed_even_with_a_valid_viewer_session(self):
+        self.activate('one', b'%PDF full comparison')
+        for kind in ('diff', 'before', 'after', 'focus', 'digest'):
+            for session in (1, 999):
+                with self.subTest(kind=kind, session=session):
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(f'{self.base}/download/{kind}?session={session}&token={self.token}')
+                    self.assertEqual(caught.exception.code, 404)
+                    self.assertNotIn(b'%PDF', caught.exception.read())
+
+    def test_start_screen_keeps_full_reader_without_pdf_export_controls(self):
+        with urlopen(self.server.url) as response:
+            html = response.read()
+        self.assertIn(b'id="read-pdf"', html)
+        self.assertIn(b'id="download-package"', html)
+        self.assertNotIn(b'id="download-pdf"', html)
+        self.assertNotIn(b'Export PDF', html)
 
     def test_open_reader_stays_bound_to_its_generation(self):
         self.activate('one', b'%PDF original comparison')

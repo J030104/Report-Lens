@@ -265,7 +265,7 @@ class DigestIndependentRegressions(unittest.TestCase):
         self.assertEqual(parsed.visible_images, 2)
         self.assertIn('new-tail-observation', ' '.join(parsed.outside_details_text))
 
-    def test_real_viewer_pdf_export_has_no_capability_or_machine_local_links(self):
+    def test_real_viewer_json_has_no_live_links_and_preserves_source_snapshot(self):
         directory, manifest = self.cases['cross-page']
         originals = {p.name: p.read_bytes() for p in directory.iterdir() if p.is_file()}
         with TemporaryDirectory() as output:
@@ -277,17 +277,17 @@ class DigestIndependentRegressions(unittest.TestCase):
             opener = build_opener(ProxyHandler({}))
             token = server.url.split('token=', 1)[1]
             try:
-                url = server.url.replace('/?', '/download/digest?session=1&')
+                url = server.url.replace('/?', '/api/digest?session=1&')
                 with opener.open(url, timeout=15) as response:
                     raw = response.read()
-                self.assertTrue(raw.startswith(b'%PDF-'))
+                    self.assertEqual(response.headers['Content-Type'], 'application/json')
+                data = json.loads(raw)
+                self.assertEqual(data['format'], 'reportlens-digest')
+                self.assertTrue(data['entries'])
                 for forbidden in (token.encode(), b'127.0.0.1', b'localhost', b'token='):
                     self.assertNotIn(forbidden, raw)
-                with pdfplumber.open(BytesIO(raw)) as document:
-                    visible = '\n'.join(page.extract_text() or '' for page in document.pages)
-                    annotations = json.dumps([page.annots for page in document.pages], default=str)
-                for forbidden in (token, '127.0.0.1', 'localhost', 'token='):
-                    self.assertNotIn(forbidden, visible + annotations)
+                with opener.open(url, timeout=15) as response:
+                    self.assertEqual(response.read(), raw)
                 self.assertEqual(originals, {p.name: p.read_bytes() for p in directory.iterdir() if p.is_file()})
             finally:
                 service.stop.set()

@@ -38,10 +38,10 @@ def make_server(service, port=0):
     focus_root = service.root / "focused" / uuid.uuid4().hex
     focus_lock = threading.Lock()
 
-    def digest_file(session, pdf=False):
+    def digest_file(session):
         if session not in service.sessions:
             raise ValueError("Comparison session is unavailable; open a comparison first.")
-        from .digest import build_digest, export_digest_pdf, validate_digest, DIGEST_VERSION
+        from .digest import build_digest, validate_digest, DIGEST_VERSION
         directory, manifest = service.sessions[session]
         with digest_lock:
             cache = digest_root / f"{session}-v{DIGEST_VERSION}"
@@ -51,32 +51,18 @@ def make_server(service, port=0):
                 validate_digest(data)
                 payload = json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
                 if len(payload) > MAX_DIGEST_JSON:
-                    raise ValueError("The changes-only review exceeds the 64 MB viewer limit. Use the full report views or Read inline diff.")
+                    raise ValueError("The changes-only review exceeds the 64 MB viewer limit. Use the full report views or Full diff.")
                 cache.mkdir(parents=True, exist_ok=True)
                 temporary = data_file.with_suffix(".partial")
                 temporary.write_bytes(payload)
                 temporary.replace(data_file)
-            if not pdf:
-                return data_file
-            target = cache / "changes.pdf"
-            if not target.is_file():
-                data = json.loads(data_file.read_text(encoding="utf-8"))
-                validate_digest(data)
-                # This download may be shared. Never embed the live viewer's
-                # capability token or machine-local URLs in the PDF.
-                temporary = target.with_suffix(".partial.pdf")
-                try:
-                    export_digest_pdf(data, temporary)
-                    temporary.replace(target)
-                finally:
-                    temporary.unlink(missing_ok=True)
-            return target
+            return data_file
 
-    def focus_file(session, pdf=False):
+    def focus_file(session):
         if session not in service.sessions:
             raise ValueError("Comparison session is unavailable; open a comparison first.")
         from .focus import build_focused
-        from .focus_export import export_focused_pdf, validate_focused
+        from .focus_export import validate_focused
         directory, manifest = service.sessions[session]
         with focus_lock:
             cache = focus_root / f"{session}-v1"
@@ -91,20 +77,7 @@ def make_server(service, port=0):
                 temporary = data_file.with_suffix(".partial")
                 temporary.write_bytes(payload)
                 temporary.replace(data_file)
-            if not pdf:
-                return data_file
-            target = cache / "focused.pdf"
-            if not target.is_file():
-                data = json.loads(data_file.read_text(encoding="utf-8"))
-                validate_focused(data)
-                temporary = target.with_suffix(".partial.pdf")
-                try:
-                    # Shareable downloads must not contain this viewer's token.
-                    export_focused_pdf(data, directory, temporary)
-                    temporary.replace(target)
-                finally:
-                    temporary.unlink(missing_ok=True)
-            return target
+            return data_file
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -195,25 +168,19 @@ def make_server(service, port=0):
                     if file.suffix != ".png" or not file.is_file():
                         raise ValueError("Page image is unavailable")
                     self.respond(file.read_bytes(), "image/png")
-                elif path.startswith("/download/") or path in ("/view/diff", "/view/before", "/view/after"):
+                elif path == "/download/package" or path in ("/view/diff", "/view/before", "/view/after"):
                     session = int(parse_qs(urlparse(self.path).query).get("session", [service.state["generation"]])[0])
                     directory, _ = service.sessions[session]
                     if not directory: raise ValueError("No comparison is open")
                     kind = path.rsplit("/", 1)[-1]
-                    if kind == "focus":
-                        self.respond(focus_file(session, pdf=True).read_bytes(), "application/pdf", filename="focused.pdf")
-                    elif kind == "digest":
-                        self.respond(digest_file(session, pdf=True).read_bytes(), "application/pdf", filename="changes.pdf")
-                    elif kind == "package":
+                    if kind == "package":
                         file = directory / "download.reportlens"
                         if not file.is_file(): save_package(directory, file)
                         self.respond(file.read_bytes(), "application/zip", filename="comparison.reportlens")
                     elif kind in ("diff", "before", "after"):
                         file = directory / f"{kind}.pdf"
-                        if not file.is_file(): raise ValueError("This package does not contain a diff PDF")
-                        self.respond(file.read_bytes(), "application/pdf", filename=f"{kind}.pdf", inline=path in ("/view/diff", "/view/before", "/view/after"))
-                    else:
-                        raise ValueError("Unknown download")
+                        if not file.is_file(): raise ValueError("This package does not contain the requested PDF")
+                        self.respond(file.read_bytes(), "application/pdf", filename=f"{kind}.pdf", inline=True)
                 else:
                     self.respond({"error": "Not found"}, status=404)
             except Exception as error:

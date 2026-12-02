@@ -172,12 +172,9 @@ class FocusServerTests(unittest.TestCase):
         (directory / 'before.pdf').write_bytes(b'%PDF before')
         (directory / 'after.pdf').write_bytes(b'%PDF after')
         self.service.activate(directory, {'label': 'snapshot'})
-        self.exports = []
-        def export(data, source, target, **kwargs):
-            self.exports.append((source, kwargs)); Path(target).write_bytes(b'%PDF focused')
         self.focus = SimpleNamespace(build_focused=Mock(return_value={
             'format': 'reportlens-focus', 'version': 1, 'entries': [], 'notes': [], 'mode': 'original-pairs'}))
-        self.export = SimpleNamespace(validate_focused=Mock(), export_focused_pdf=Mock(side_effect=export))
+        self.export = SimpleNamespace(validate_focused=Mock())
         self.modules = patch.dict(sys.modules, {'reportlens.focus': self.focus, 'reportlens.focus_export': self.export})
         self.modules.start(); self.addCleanup(self.modules.stop)
         self.server = make_server(self.service)
@@ -192,22 +189,17 @@ class FocusServerTests(unittest.TestCase):
     def get(self, route, session=1):
         return self.opener.open(f'{self.base}{route}?session={session}&token={self.token}', timeout=10)
 
-    def test_cache_preserves_snapshot_and_share_download_has_no_private_links(self):
+    def test_json_cache_preserves_original_snapshot(self):
         directory = self.service.current
         original = {p.name: p.read_bytes() for p in directory.iterdir()}
         for _ in range(2):
             with self.get('/api/focus') as response:
                 self.assertEqual(json.load(response)['mode'], 'original-pairs')
         self.assertEqual(self.focus.build_focused.call_count, 1)
-        for _ in range(2):
-            with self.get('/download/focus') as response:
-                self.assertEqual(response.headers['Content-Disposition'], 'attachment; filename="focused.pdf"')
-                self.assertNotIn(self.token.encode(), response.read())
-        self.assertEqual(self.exports, [(directory, {})])
         self.assertEqual(original, {p.name: p.read_bytes() for p in directory.iterdir()})
 
     def test_auth_session_size_and_finite_json_guards(self):
-        for route in ('/api/focus', '/download/focus'):
+        for route in ('/api/focus',):
             for suffix, headers in [('', {}), ('?token=wrong', {}),
                                     ('?token=' + self.token, {'Origin': 'https://example.com'}),
                                     ('?token=' + self.token, {'Host': 'example.com'})]:
@@ -227,17 +219,16 @@ class FocusServerTests(unittest.TestCase):
             self.get('/api/focus')
         self.assertIn('JSON compliant', json.load(caught.exception)['error'])
 
-    def test_failed_download_is_not_cached_and_retry_succeeds(self):
-        def fail(data, source, target):
-            Path(target).write_bytes(b'incomplete')
-            raise RuntimeError('Synthetic export failure')
-        self.export.export_focused_pdf.side_effect = fail
-        with self.assertRaises(HTTPError):
-            self.get('/download/focus')
-        self.export.export_focused_pdf.side_effect = lambda data, source, target: Path(target).write_bytes(b'%PDF retry')
-        with self.get('/download/focus') as response:
-            self.assertEqual(response.read(), b'%PDF retry')
-        self.assertEqual(self.export.export_focused_pdf.call_count, 2)
+    def test_failed_json_build_is_not_cached_and_retry_succeeds(self):
+        self.focus.build_focused.side_effect = RuntimeError('Synthetic extraction failure')
+        with self.assertRaises(HTTPError) as caught:
+            self.get('/api/focus')
+        self.assertIn('Synthetic extraction failure', json.load(caught.exception)['error'])
+        self.focus.build_focused.side_effect = None
+        self.focus.build_focused.return_value = {'entries': [], 'marker': 'complete retry'}
+        with self.get('/api/focus') as response:
+            self.assertEqual(json.load(response)['marker'], 'complete retry')
+        self.assertEqual(self.focus.build_focused.call_count, 2)
 
 
 @unittest.skipUnless(shutil.which('node'), 'Node unavailable for JavaScript regressions')
@@ -286,15 +277,18 @@ vm.runInContext(fs.readFileSync(0,'utf8'),context).then(result=>console.log(JSON
           const link=card.children[0].children[1].children[0];
           const details=fallback.children.find(n=>n.tag==='details');
           const image=card.children[1].children[0].children[1];
+          const links=[];function collect(n){if(n.tag==='a')links.push(n.href);n.children.forEach(collect);}
+          collect(panel);
           filterPages=()=>{};card.children[0].children[1].children[1].onclick();
           return {title:card.children[0].children[0].textContent,image:image.src,href:link.href,rel:link.rel,
-            download:panel.children[0].children[1].href,collapsed:details.open===false,
+            links,collapsed:details.open===false,
             fullImages:details.children[1].children.length,reason:fallback.children[1].textContent,
             view,selected,filter:$('filter').value};
         })()""")
         self.assertEqual(result, {'title': '<script>literal</script>', 'image': 'data:image/png;base64,actual',
                                  'href': '/view/diff?session=7&token=test-token#page=9', 'rel': 'noopener noreferrer',
-                                 'download': '/download/focus?session=7&token=test-token', 'collapsed': True,
+                                 'links': ['/view/diff?session=7&token=test-token#page=9',
+                                           '/view/diff?session=7&token=test-token#page=10'], 'collapsed': True,
                                  'fullImages': 1, 'reason': 'Uncertain', 'view': 'diff', 'selected': 4, 'filter': 'all'})
 
     def test_refresh_clears_pending_states_and_keeps_full_diff_link_current(self):

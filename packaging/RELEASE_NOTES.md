@@ -1,4 +1,4 @@
-# ReportLens v0.4.0 candidate
+# ReportLens v0.4.0
 
 Compare two PDFs directly in the local browser. A new start screen asks for
 Before and After PDFs, with an optional example. PDF comparison no longer needs
@@ -7,8 +7,12 @@ an AI assistant or terminal command after launching the portable application.
 ## Changes
 
 - **Compare PDFs in the viewer.** Choose two PDF files, compare them, review the
-  originals and prepared difference, and export a PDF or `.reportlens` package.
+  originals and prepared difference, and save a `.reportlens` package.
   Damaged and encrypted inputs have actionable errors; retry in the same viewer.
+- **Browser review and CLI PDF output.** The viewer reads full/source PDFs and
+  saves comparison packages. PDF export/download buttons and their GUI routes
+  have been removed; use the bundled `export`, `focus` or `digest` commands to
+  generate PDF files.
 - **Original excerpts.** Collect actual changed regions from original PDFs or an
   embedded native LaTeX diff, preserving their appearance. Uncertain locations
   retain complete pages. Export this view as PDF, offline HTML and JSON with the
@@ -22,7 +26,7 @@ an AI assistant or terminal command after launching the portable application.
   This path requires Python 3.11+ and internet during first setup. Portable
   downloads include Python and do not require it installed separately.
 
-## Intended downloads
+## Downloads
 
 - `ReportLens-0.4.0-macos-arm64.tar.gz`: Apple silicon Mac; open `ReportLens.app`.
 - `ReportLens-0.4.0-macos-x64.tar.gz`: Intel Mac; open `ReportLens.app`.
@@ -30,16 +34,16 @@ an AI assistant or terminal command after launching the portable application.
   `Start-ReportLens.cmd`.
 - `SHA256SUMS.txt`: checksums for the portable archives.
 
-This file describes a candidate. Publication and final verification are pending;
-no v0.4.0 release result is claimed here. The existing v0.3.0 release is unchanged.
-Mac bundles are ad-hoc signed, not Developer ID signed or notarized; Windows
+The existing v0.3.0 release is unchanged. Mac bundles are ad-hoc signed,
+not Developer ID signed or notarized; Windows
 executables are unsigned. OS approval or managed-device restrictions may apply.
 Do not disable system security protections to run the application.
 
 ## Requirements and limits
 
-Viewing packages, comparing PDFs and exporting their results needs only the app
-and a browser. Git comparisons require Git. Creating native LaTeX differences also
+Viewing packages and comparing PDFs needs the app and a browser. The bundled CLI
+generates PDF output without separate Python installation. Git comparisons require
+Git. Creating native LaTeX differences also
 requires the report's TeX toolchain, packages/fonts, latexdiff and Perl; these are
 not bundled. Source build commands run with your permissions; trust the source.
 
@@ -52,7 +56,9 @@ folders disclose both complete reports, including unchanged pages.
 
 The release pipeline requires source tests and extracted-binary smoke checks for
 all three portable targets before publication. Those checks exercise the start
-screen, optional demo, two-PDF upload/comparison/export, original excerpts, legacy
-digest, existing packages and CLI workflows. They do not establish interactive
+screen, optional demo, two-PDF upload/comparison/reading/package saving, original
+excerpts, legacy digest, existing packages, removed GUI PDF routes and CLI PDF
+workflows. They do not establish interactive
 Gatekeeper/SmartScreen approval, every browser or every report/font combination.
-Final validation notes must state which platforms were actually exercised.
+Consult the release's Actions results and validation notes for the platforms
+actually exercised; a workflow definition alone is not a successful test result.
