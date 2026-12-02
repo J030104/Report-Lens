@@ -13,11 +13,16 @@ When the user requests report-review output, recognize these short requests by
 intent, in Chinese or English; punctuation, spacing and capitalization are not
 required to match exactly. Use the same workflow for the longer README examples.
 
+The **complete inline diff PDF is the default output** when the user requests a
+report comparison without choosing a reading style or format. Preserve an
+explicit request for original excerpts or browser reading instead of replacing
+it with the default.
+
 | Chinese request | English request | Execute and deliver |
 | --- | --- | --- |
-| 我要 inline diff | I want an inline diff. / Show me the inline diff. | Generate or reuse the comparison for the requested versions, then deliver its complete diff PDF. Follow [PDF comparison](#writing-loop-explicit-pdfs-one-viewer) or [Git comparison](#configure-a-git-report), then [PDF export](#choose-and-export-a-pdf-layout). |
-| 我要原樣摘錄 | I want original excerpts. | Generate or reuse the comparison, run [`focus`](#original-excerpts), and deliver the JSON result's `pdf` (`focused.pdf`). Preserve the original appearance; do not substitute the legacy reflowed `digest`. |
-| 我要互動 HTML / 我要離線 HTML | I want interactive HTML. / I want offline HTML. | Generate or reuse the comparison, run [`focus`](#original-excerpts), and deliver its `html` (`focused.html`) together with the companion source PDFs in the complete output folder or a ZIP. Retain working source-page links and expandable full-page fallbacks. |
+| 我要inline diff / 我要 inline diff | I want an inline diff. / Show me the inline diff. | **Default:** generate or reuse the comparison for the requested versions, then deliver its complete diff PDF. Follow [PDF comparison](#writing-loop-explicit-pdfs-one-viewer) or [Git comparison](#configure-a-git-report), then [PDF export](#choose-and-export-a-pdf-layout). |
+| 給我看有變的部分就好 / 我要原樣摘錄 | Just show me what changed. / I want original excerpts. | Generate or reuse the comparison, run [`focus`](#original-excerpts), and deliver the JSON result's `pdf` (`focused.pdf`). Preserve the original appearance; do not substitute the legacy reflowed `digest`. |
+| 我要用網頁版檢視 / 我要互動 HTML / 我要離線 HTML | Show it in the browser. / I want interactive HTML. / I want offline HTML. | For the README's HTML output choice, generate or reuse the comparison, run [`focus`](#original-excerpts), and deliver its `html` (`focused.html`) together with the companion source PDFs in the complete output folder or a ZIP. Retain working source-page links and expandable full-page fallbacks. For a live writing session, follow the viewer rule below. |
 
 Treat these as requests to execute the corresponding workflow, not merely explain
 the command. Reuse the user's selected report and Before/After versions; ask for
@@ -31,9 +36,14 @@ updated, use `present` as described below.
 For **inline diff**, use native LaTeX when the configured source and toolchain are
 available. For PDF-only inputs, explain that `merged` reflows extracted text and
 `pages` preserves original pages; neither recreates a native LaTeX inline diff.
-For **interactive HTML**, generate the offline artifact; opening only the local
-viewer does not fulfill the request. An existing package without an embedded
-full-diff PDF must be regenerated if the user needs that complete PDF link.
+For **browser reading**, the README's HTML choice means a standalone offline
+artifact. Give the user an accessible link to `focused.html` and its complete
+output folder or ZIP. If the user instead asks for a live web view while writing,
+start or reuse the local viewer and use `present` for updates; reuse its current
+comparison and do not open duplicate viewers. An explicit offline-HTML request
+requires the generated artifact, not only a local server URL. An existing package
+without an embedded full-diff PDF must be regenerated if the user needs that
+complete PDF link.
 
 These are routing instructions for the AI assistant after it reads this guide or
 the repository's [AGENTS.md](../AGENTS.md), not a natural-language parser inside
